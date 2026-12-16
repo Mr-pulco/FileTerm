@@ -11,7 +11,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 - **Opérations fichiers & archives** :
   - Copier, couper, coller et transferts SFTP asynchrones avec **barre de progression** et annulation (`Échap`).
   - **Historique Undo (`Ctrl+Z`)** : annule le dernier renommage, déplacement, copie, création ou envoi à la Corbeille.
-  - **Navigation & édition intra-archive** : ouvrez `.zip`, `.tar`, `.tar.gz`, `.tgz` comme un dossier virtuel (`Entrée`), naviguez, éditez (`F4`), ajoutez (copier/glisser), renommez (`F2`) ou supprimez (`Suppr`) directement dans l'archive.
+  - **Navigation & édition intra-archive comme un dossier (`archive://`)** : ouvrez `.zip`, `.tar`, `.tar.gz`, `.tgz` avec `Entrée` ou double-clic exactement comme un dossier classique — parcourez l'arborescence, éditez et sauvegardez les fichiers internes (`F4`/`e` + `Ctrl+S`), ajoutez des fichiers (copier-coller ou glisser-déposer), renommez (`F2`), supprimez (`Suppr` avec confirmation) ou extrayez vers l'autre panneau sans décompresser manuellement.
   - Surveillance temps réel (`fsnotify`) rafraîchissant automatiquement les panneaux lors de modifications externes.
   - Renommer (`F2`), renommage en masse sur multi-sélection (`F2`), nouveau dossier (`F7`), nouveau fichier (`Ctrl+N` / `F6`).
   - Suppression vers la Corbeille Windows (`Suppr` / `F8`) ou suppression définitive (`Shift+Suppr`).
@@ -23,7 +23,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
   - **Persistance de session (`session.json`)** : sauvegarde et restaure les onglets, chemins des panneaux, proportions du split et état de la barre latérale.
   - `Ouvrir avec` (dialogue système Windows, éditeurs détectés, commande personnalisée).
 - **Éditeur de code intégré (`F4` / `e`)** :
-  - Édition de fichiers locaux **et distants SFTP** (`sftp://...`).
+  - Édition de fichiers locaux, **distants SFTP** (`sftp://...`) **et intra-archive** (`archive://...`, sauvegarde directe dans `.zip`/`.tar.gz`).
   - Coloration syntaxique multi-langages (`.go`, `.js`/`.ts`, `.py`, `.json`, `.ps1`, `.bat`/`.cmd`, `.sh`, `.md`, `.yaml`/`.ini`).
   - Fermeture automatique des délimiteurs (`()`, `{}`, `[]`, `""`, `''`, `` `` ``), saut intelligent, indentation automatique et expansion de bloc `{|}` sur `Entrée`.
   - `Ctrl+Z` / `Ctrl+Y` (Undo/Redo), `Ctrl+F` / `Ctrl+H` (Rechercher/Remplacer), `Ctrl+D` (dupliquer ligne), `Ctrl+K` / `Alt+:` (commenter), `Ctrl+O` / `Alt+O` (panneau droit Symboles & Variables), `Ctrl+Space` (autocomplétion), `Ctrl+S` (sauvegarder, préservation `CRLF`/`LF`).
