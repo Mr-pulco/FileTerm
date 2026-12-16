@@ -11,3 +11,7 @@
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Notes locales non versionnées
+SUGGESTIONS.md
+suggestions.md

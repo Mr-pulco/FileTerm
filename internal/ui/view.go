@@ -195,7 +195,8 @@ func (m Model) renderTermDrawer(w, h int) string {
 	if m.Term.SSHProfile != "" {
 		modeHdr = fmt.Sprintf("TERMINAL SSH [%s:%s]", m.Term.SSHProfile, m.Term.SSHDir)
 	}
-	hdr := lipgloss.NewStyle().Foreground(titleCol).Bold(true).
+	surfBg := lipgloss.NewStyle().Background(colSurface)
+	hdr := surfBg.Foreground(titleCol).Bold(true).
 		Render(padRight(fmt.Sprintf("%s  [Ctrl+R:Hist  Alt+S:SSH/PS  Ctrl+J:Fermer  Échap:Panneaux]", modeHdr), innerW))
 
 	outH := innerH - 2
@@ -210,9 +211,18 @@ func (m Model) renderTermDrawer(w, h int) string {
 	for i := 0; i < outH; i++ {
 		idx := start + i
 		if idx < len(m.Term.Lines) {
-			lines = append(lines, styleFileName.Render(padRight(m.Term.Lines[idx], innerW)))
+			ln := strings.ReplaceAll(m.Term.Lines[idx], "\t", "  ")
+			st := surfBg.Foreground(colText)
+			if strings.HasPrefix(ln, "PS> ") || strings.HasPrefix(ln, "[") && strings.Contains(ln, "]$ ") {
+				st = surfBg.Foreground(colActive).Bold(true)
+			} else if strings.HasPrefix(ln, "→ ") {
+				st = surfBg.Foreground(colMuted)
+			} else if strings.HasPrefix(ln, "Erreur") {
+				st = surfBg.Foreground(colRed)
+			}
+			lines = append(lines, st.Render(padRight(ln, innerW)))
 		} else {
-			lines = append(lines, strings.Repeat(" ", innerW))
+			lines = append(lines, surfBg.Render(strings.Repeat(" ", innerW)))
 		}
 	}
 	var prompt string
@@ -233,7 +243,7 @@ func (m Model) renderTermDrawer(w, h int) string {
 			prompt += "▏"
 		}
 	}
-	lines = append(lines, lipgloss.NewStyle().Foreground(colYellow).Render(padRight(prompt, innerW)))
+	lines = append(lines, surfBg.Foreground(colYellow).Bold(true).Render(padRight(prompt, innerW)))
 
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

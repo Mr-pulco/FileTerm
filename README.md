@@ -5,22 +5,21 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 ## Fonctionnalités
 
 - **Navigation souris & clavier** : clic, double-clic, `Ctrl+Clic` / `Shift+Clic` (multi-sélection), molette, menu contextuel au clic droit avec sous-menus, breadcrumbs cliquables, historique Précédent/Suivant par panneau, et navigation clavier dans la barre latérale (`Shift+Tab` / `Alt+0`).
-- **Double panneau (Split) & Onglets** : mode double panneau (`s`), onglets multiples par panneau (`Ctrl+T` / `Ctrl+W`), interversion des panneaux par glisser-déposer sur la bordure supérieure ou l'en-tête, et redimensionnement dynamique à la souris (glisser sur les bordures) ou au clavier (`[ / ]`, `< / >`).
+- **Double panneau & Onglets** : mode double panneau (`s`), onglets multiples par panneau (`Ctrl+T` / `Ctrl+W`), interversion des panneaux par glisser-déposer sur la bordure supérieure ou l'en-tête, et redimensionnement dynamique à la souris (glisser sur les bordures) ou au clavier (`[ / ]`, `< / >`).
 - **Glisser-déposer (Drag & Drop)** : déplacer (`Glisser`) ou copier (`Ctrl+Glisser`) des fichiers/dossiers entre panneaux, vers un sous-dossier, un segment de breadcrumb, la barre latérale ou une connexion SFTP.
-- **Barre latérale** : Accès rapide (incluant la **Corbeille** Windows), lecteurs logiques (`C:\`, etc.), **Favoris** persistants (`favorites.json`) et connexions **SFTP/SSH** (`sftp.json`) avec indicateur d'état actif (`●` vert).
+- **Barre latérale** : Accès rapide, lecteurs logiques (`C:\`, etc.), **Favoris** persistants et connexions **SFTP/SSH** avec indicateur d'état actif (`●` vert).
 - **Opérations fichiers & archives** :
   - Copier, couper, coller et transferts SFTP asynchrones avec **barre de progression** et annulation (`Échap`).
   - **Historique Undo (`Ctrl+Z`)** : annule le dernier renommage, déplacement, copie, création ou envoi à la Corbeille.
-  - **Navigation & édition intra-archive comme un dossier (`archive://`)** : ouvrez `.zip`, `.tar`, `.tar.gz`, `.tgz` avec `Entrée` ou double-clic exactement comme un dossier classique — parcourez l'arborescence, éditez et sauvegardez les fichiers internes (`F4`/`e` + `Ctrl+S`), ajoutez des fichiers (copier-coller ou glisser-déposer), renommez (`F2`), supprimez (`Suppr` avec confirmation) ou extrayez vers l'autre panneau sans décompresser manuellement.
-  - Surveillance temps réel (`fsnotify`) rafraîchissant automatiquement les panneaux lors de modifications externes.
+  - **Navigation & édition intra-archive (`archive://`)** : ouvrez `.zip`, `.tar`, `.tar.gz`, `.tgz` avec `Entrée` ou double-clic exactement comme un dossier classique — parcourez l'arborescence, éditez et sauvegardez les fichiers internes (`F4`/`e` + `Ctrl+S`), ajoutez des fichiers (copier-coller ou glisser-déposer), renommez (`F2`), supprimez (`Suppr` avec confirmation) ou extrayez vers l'autre panneau sans décompresser manuellement.
   - Renommer (`F2`), renommage en masse sur multi-sélection (`F2`), nouveau dossier (`F7`), nouveau fichier (`Ctrl+N` / `F6`).
   - Suppression vers la Corbeille Windows (`Suppr` / `F8`) ou suppression définitive (`Shift+Suppr`).
   - Compression vers `.zip`, `.tar`, `.tar.gz`, `.7z`, extraction (`Extraire ici` / `Extraire vers dossier`) et aperçu du contenu d'archive.
   - Propriétés détaillées (`Alt+Entrée`) avec taille récursive, empreintes `SHA-256` / `SHA-512` (vérification `v`), déblocage Windows `Zone.Identifier` (`z`), métadonnées **EXIF** et modification des permissions (`chmod` octal via `c` ou menu contextuel).
   - **Aperçu enrichi (`p`)** : rendu Sixel haute résolution pour images & **PDF multipage** (`Alt+PgUp`/`PgDn`), aperçu `.docx`/`.doc`, tableaux alignés `.xlsx`/`.csv`/`.tsv`, métadonnées **EXIF/RAW**, formatage JSON et coloration syntaxique multi-langages.
-  - **Palette de commandes (`Ctrl+Shift+P` / `F1`)** : accès rapide flou à toutes les actions, thèmes, favoris et profils SFTP.
+  - **Palette de commandes (`Ctrl+Shift+P` / `F1`)** : accès rapide à toutes les actions, thèmes, favoris et profils SFTP.
   - **Tiroir terminal persistant (`Ctrl+J` / `Ctrl+\``)** : session PowerShell intégrée en bas de fenêtre, synchronisée avec le dossier actif.
-  - **Persistance de session (`session.json`)** : sauvegarde et restaure les onglets, chemins des panneaux, proportions du split et état de la barre latérale.
+  - **Persistance de session** : sauvegarde et restaure les onglets, chemins des panneaux, proportions du split et état de la barre latérale.
   - `Ouvrir avec` (dialogue système Windows, éditeurs détectés, commande personnalisée).
 - **Éditeur de code intégré (`F4` / `e`)** :
   - Édition de fichiers locaux, **distants SFTP** (`sftp://...`) **et intra-archive** (`archive://...`, sauvegarde directe dans `.zip`/`.tar.gz`).
@@ -31,7 +30,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 - **Recherche rapide récursive (`Ctrl+F` / `Ctrl+P` / `F3`)** : parcours concurrent multi-workers avec annulation instantanée, mode **Nom** (fuzzy/scoring) ou **Contenu** (`Tab`).
 - **Outils intégrés** :
   - **SFTP / SSH (`Ctrl+G`)** : gestionnaire de profils (ajout, modification, suppression, agent SSH `openssh-ssh-agent` / `SSH_AUTH_SOCK`, clé SSH ou mot de passe en mémoire session, déconnexion clavier `x`), vérification stricte `~/.ssh/known_hosts` (empreinte `SHA-256`), `chmod` distant, navigation asynchrone avec cache et transferts local ↔ distant.
-  - **Mode Diff (`d`) & Diff ligne-à-ligne (`v`)** : comparaison visuelle entre les deux panneaux (`+`, `>`, `<`, `≠`) et diff unifié scrollable entre deux fichiers.
+  - **Mode Diff (`d`) & Diff ligne-à-ligne (`v`)** : comparaison visuelle entre les deux panneaux (`+`, `>`, `<`, `≠`) et diff unifié entre deux fichiers.
   - **Analyseur d'espace disque (`u`)** : scan récursif avec barres de pourcentage.
   - **Intégration Git (`Alt+G`)** : branche courante dans le breadcrumb, statuts `M` / `A` / `?` / `D` / `R`, bouton `⎇ Git Init`, et panneau Git interactif (`stage`/`unstage`, `commit`, `pull`/`push`, `diff`, `checkout`/création de branche).
   - **Synchronisation différentielle (`Ctrl+Shift+S`)** : comparaison Local ↔ SFTP (ou Local ↔ Local) par taille et horodatage avec prévisualisation avant transfert.

@@ -546,7 +546,10 @@ func (m *Model) updatePreview() tea.Cmd {
 		}
 		return nil
 	}
-	if m.Preview.Path == cur.Path && m.Preview.Entry != nil {
+	if m.Preview.Path == cur.Path && m.Preview.Entry != nil &&
+		m.Preview.Entry.Size == cur.Size &&
+		m.Preview.Entry.ModTime.Equal(cur.ModTime) &&
+		m.Preview.Entry.IsDir == cur.IsDir {
 		return nil
 	}
 	wasDrawn := m.Preview.SixelDrawn

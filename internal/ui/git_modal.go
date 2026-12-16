@@ -273,21 +273,22 @@ func (m Model) overlayGitModal(base string) string {
 		}
 	}
 
+	surfBg := lipgloss.NewStyle().Background(colSurface)
 	if m.GitUI.InputMode == "commit" {
 		if m.GitUI.SecretWarning != "" {
-			lines = append(lines, lipgloss.NewStyle().Foreground(colRed).Bold(true).Render(padRight(truncateAnsi(m.GitUI.SecretWarning, innerW), innerW)))
+			lines = append(lines, surfBg.Foreground(colRed).Bold(true).Render(padRight(m.GitUI.SecretWarning, innerW)))
 		}
-		lines = append(lines, styleDirName.Render(padRight(" Message commit : "+m.GitUI.Input+"▏", innerW)))
+		lines = append(lines, surfBg.Foreground(colYellow).Bold(true).Render(padRight(" Message commit : "+m.GitUI.Input+"▏", innerW)))
 	} else if m.GitUI.InputMode == "branch" {
-		lines = append(lines, styleDirName.Render(padRight(" Branche (+nom pour créer) : "+m.GitUI.Input+"▏", innerW)))
+		lines = append(lines, surfBg.Foreground(colYellow).Bold(true).Render(padRight(" Branche (+nom pour créer) : "+m.GitUI.Input+"▏", innerW)))
 	} else if m.GitUI.Err != "" {
-		lines = append(lines, lipgloss.NewStyle().Foreground(colRed).Render(padRight("Erreur: "+m.GitUI.Err, innerW)))
+		lines = append(lines, surfBg.Foreground(colRed).Render(padRight("Erreur: "+m.GitUI.Err, innerW)))
 	} else if m.GitUI.Status != "" {
-		lines = append(lines, styleMuted.Render(padRight(m.GitUI.Status, innerW)))
+		lines = append(lines, surfBg.Foreground(colMuted).Render(padRight(m.GitUI.Status, innerW)))
 	} else {
-		lines = append(lines, strings.Repeat(" ", innerW))
+		lines = append(lines, surfBg.Render(strings.Repeat(" ", innerW)))
 	}
-	lines = append(lines, styleMuted.Render(padRight("Espace:Stage/Unstage  a:Tout  u:Reset  c:Commit  b:Branche  p:Pull  P:Push  d:Diff  Échap:Fermer", innerW)))
+	lines = append(lines, surfBg.Foreground(colMuted).Render(padRight("Espace:Stage a:Tout u:Reset c:Commit b:Branche p:Pull P:Push d:Diff Échap", innerW)))
 
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colActive).
 		Background(colSurface).Foreground(colText).Padding(1, 2).Width(bw).Height(bh).

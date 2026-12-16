@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -119,8 +120,13 @@ func (m *Model) ensureTermProcess() tea.Cmd {
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 4096), 256*1024)
 		for sc.Scan() {
-			clean := ansiEscapeRe.ReplaceAllString(sc.Text(), "")
+			raw := sc.Text()
+			if !utf8.ValidString(raw) {
+				raw = strings.ToValidUTF8(raw, "?")
+			}
+			clean := ansiEscapeRe.ReplaceAllString(raw, "")
 			clean = strings.ReplaceAll(clean, "\r", "")
+			clean = strings.ReplaceAll(clean, "\t", "  ")
 			ch <- clean
 		}
 	}
@@ -144,6 +150,8 @@ func (m *Model) ensureTermProcess() tea.Cmd {
 	tp.mu.Unlock()
 
 	m.Term.Lines = append(m.Term.Lines, fmt.Sprintf("Session %s démarrée dans %s", exe, dir))
+	// Force UTF-8 encoding in the PowerShell session so accented characters and guillemets render cleanly
+	_, _ = io.WriteString(stdin, "[Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8\n")
 	return waitTermOutputCmd(ch)
 }
 
