@@ -17,14 +17,14 @@ func (r Rect) Contains(x, y int) bool {
 
 // HitTarget identifies a clickable or droppable UI element.
 type HitTarget struct {
-	Rect       Rect
-	Kind       string // "toolbar", "sidebar", "breadcrumb", "pane", "row", "header", "ctx_item", "modal_btn"
-	Action     string
-	PaneIdx    int
-	RowIdx     int
-	Path       string
-	CanDrop    bool
-	DropLabel  string
+	Rect      Rect
+	Kind      string // "toolbar", "sidebar", "breadcrumb", "pane", "row", "header", "ctx_item", "modal_btn"
+	Action    string
+	PaneIdx   int
+	RowIdx    int
+	Path      string
+	CanDrop   bool
+	DropLabel string
 }
 
 // ClipboardOp defines copy or cut mode.
@@ -132,11 +132,15 @@ type QueuedTransfer struct {
 
 // EditorState tracks the integrated text editor modal.
 type EditorState struct {
-	Path         string
-	FileName     string
-	Original     string
-	Dirty        bool
+	Path                 string
+	FileName             string
+	Original             string
+	Dirty                bool
 	UseCRLF              bool
+	Encoding             fs.TextEncoding
+	OriginalEncoding     fs.TextEncoding
+	EncodingMenuOpen     bool
+	EncodingCursor       int
 	ConfirmClose         bool
 	RemoteSize           int64
 	RemoteModTime        time.Time
@@ -313,21 +317,21 @@ type SidebarItem struct {
 
 // PreviewState holds cached preview content for the selected file.
 type PreviewState struct {
-	Path       string
-	Lines      []string
-	IsBinary   bool
-	IsDir      bool
-	IsRawANSI  bool
-	SixelData  string
-	SixelSeq   int
-	SixelDrawn bool
+	Path           string
+	Lines          []string
+	IsBinary       bool
+	IsDir          bool
+	IsRawANSI      bool
+	SixelData      string
+	SixelSeq       int
+	SixelDrawn     bool
 	PDFPage        int
 	PDFPages       int
 	HexOffset      int64
 	HexTotal       int64
 	BinStringsMode bool
 	Err            string
-	Entry      *fs.Entry
+	Entry          *fs.Entry
 }
 
 // UndoOpKind identifies a reversible file operation.

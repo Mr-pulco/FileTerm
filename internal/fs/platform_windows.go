@@ -119,8 +119,8 @@ func RestoreRecycleBinItem(itemPath string) error {
 }
 
 var (
-	modShell32            = syscall.NewLazyDLL("shell32.dll")
-	procSHFileOperation   = modShell32.NewProc("SHFileOperationW")
+	modShell32             = syscall.NewLazyDLL("shell32.dll")
+	procSHFileOperation    = modShell32.NewProc("SHFileOperationW")
 	procSHEmptyRecycleBinW = modShell32.NewProc("SHEmptyRecycleBinW")
 )
 

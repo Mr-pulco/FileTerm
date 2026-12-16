@@ -434,21 +434,21 @@ func (e *CodeEditor) ensureVisible() {
 }
 
 var autoPairs = map[rune]rune{
-	'(': ')',
-	'{': '}',
-	'[': ']',
-	'"': '"',
+	'(':  ')',
+	'{':  '}',
+	'[':  ']',
+	'"':  '"',
 	'\'': '\'',
-	'`': '`',
+	'`':  '`',
 }
 
 var closingChars = map[rune]bool{
-	')': true,
-	'}': true,
-	']': true,
-	'"': true,
+	')':  true,
+	'}':  true,
+	']':  true,
+	'"':  true,
 	'\'': true,
-	'`': true,
+	'`':  true,
 }
 
 // InsertRune inserts a character with auto-closing pairs and skip-over.
@@ -1139,7 +1139,6 @@ func (e *CodeEditor) GoToLine(lineNum, colNum int) {
 	e.ensureVisible()
 }
 
-
 func isOccurWordChar(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '$'
 }
@@ -1378,7 +1377,6 @@ func (e *CodeEditor) MultiMoveRight() {
 	e.Col = p.Col + e.MultiOffset
 	e.ensureVisible()
 }
-
 
 func (e *CodeEditor) moveWordLeftNoClear() {
 	if e.Col == 0 {

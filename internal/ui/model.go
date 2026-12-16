@@ -35,9 +35,9 @@ type Model struct {
 	SidebarCursor  int
 	ToolbarFocused bool
 	ToolbarCursor  int
-	SplitRatio   float64
-	PreviewWidth int
-	Resizing     string // "", "sidebar", "split", "preview"
+	SplitRatio     float64
+	PreviewWidth   int
+	Resizing       string // "", "sidebar", "split", "preview"
 
 	Clipboard Clipboard
 	Drag      DragState
@@ -45,32 +45,32 @@ type Model struct {
 	CtxMenu   ContextMenu
 	Clicks    ClickTracker
 
-	Modal      ModalKind
-	Input      textinput.Model
-	ModalTitle string
-	ModalHint  string
-	ModalPaths []string
-	Props       *fs.ItemProperties
-	Favorites   []string
-	ActiveTheme Theme
-	ThemeEd     ThemeEditorState
-	Search      SearchState
-	Editor      EditorState
-	DiskUsage   DiskUsageState
-	Shell          ShellState
-	ShellCmdCache  []string
-	ShellHistory   []string
-	SFTPUI         SFTPUIState
-	SFTPPasswords  map[string]string // in-memory session passwords (never persisted)
-	BulkRename     BulkRenameState
-	FileDiff       FileDiffState
-	Progress       ProgressState
-	TransferQueue  []QueuedTransfer
-	PendingHostKey *fs.UnknownHostKeyError
-	Watcher        *DirWatcher
-	HelpScroll     int
-	UndoStack      []UndoEntry
-	TextSelectMode bool
+	Modal            ModalKind
+	Input            textinput.Model
+	ModalTitle       string
+	ModalHint        string
+	ModalPaths       []string
+	Props            *fs.ItemProperties
+	Favorites        []string
+	ActiveTheme      Theme
+	ThemeEd          ThemeEditorState
+	Search           SearchState
+	Editor           EditorState
+	DiskUsage        DiskUsageState
+	Shell            ShellState
+	ShellCmdCache    []string
+	ShellHistory     []string
+	SFTPUI           SFTPUIState
+	SFTPPasswords    map[string]string // in-memory session passwords (never persisted)
+	BulkRename       BulkRenameState
+	FileDiff         FileDiffState
+	Progress         ProgressState
+	TransferQueue    []QueuedTransfer
+	PendingHostKey   *fs.UnknownHostKeyError
+	Watcher          *DirWatcher
+	HelpScroll       int
+	UndoStack        []UndoEntry
+	TextSelectMode   bool
 	Palette          PaletteState
 	Term             TermDrawerState
 	GitUI            GitUIState
@@ -1331,6 +1331,7 @@ func (m *Model) rebuildLayout() {
 			bodyX += expW + 1
 		}
 		m.HitTargets = append(m.HitTargets,
+			HitTarget{Rect: Rect{X: ix + innerW - 92, Y: by + 2, W: 13, H: 1}, Kind: "editor_btn", Action: "encoding"},
 			HitTarget{Rect: Rect{X: ix + innerW - 77, Y: by + 2, W: 15, H: 1}, Kind: "editor_btn", Action: "files"},
 			HitTarget{Rect: Rect{X: ix + innerW - 60, Y: by + 2, W: 10, H: 1}, Kind: "editor_btn", Action: "diff"},
 			HitTarget{Rect: Rect{X: ix + innerW - 48, Y: by + 2, W: 15, H: 1}, Kind: "editor_btn", Action: "outline"},
@@ -1383,6 +1384,25 @@ func (m *Model) rebuildLayout() {
 					Rect:   Rect{X: outX, Y: by + 6 + i, W: outW, H: 1},
 					Kind:   "editor_outline_row",
 					RowIdx: m.Editor.OutlineScroll + i,
+				})
+			}
+		}
+		if m.Editor.EncodingMenuOpen {
+			menuW := 28
+			menuX := ix + innerW - 92
+			if menuX+menuW > bx+bw-2 {
+				menuX = bx + bw - 2 - menuW
+			}
+			if menuX < bx+1 {
+				menuX = bx + 1
+			}
+			menuY := by + 3
+			for i := range fs.AllTextEncodings {
+				m.HitTargets = append(m.HitTargets, HitTarget{
+					Rect:   Rect{X: menuX + 1, Y: menuY + 1 + i, W: menuW - 2, H: 1},
+					Kind:   "editor_btn",
+					Action: "encoding_item",
+					RowIdx: i,
 				})
 			}
 		}

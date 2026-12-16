@@ -6,17 +6,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // GitUIState tracks the interactive Git modal.
 type GitUIState struct {
-	RepoRoot string
-	Branch   string
-	Files    []fs.GitFileEntry
-	Cursor   int
-	Scroll   int
+	RepoRoot      string
+	Branch        string
+	Files         []fs.GitFileEntry
+	Cursor        int
+	Scroll        int
 	InputMode     string // "", "commit", "branch"
 	Input         string
 	Status        string

@@ -12,6 +12,21 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+func (m *Model) finishInteraction(wasOverlay bool, cmd tea.Cmd) tea.Cmd {
+	pcmd := m.updatePreview()
+	var scmd tea.Cmd
+	if wasOverlay && m.Modal == ModalNone && !m.CtxMenu.Open && m.ShowPreview && m.Preview.SixelData != "" {
+		m.Preview.SixelSeq++
+		scmd = tea.Batch(tea.ClearScreen, scheduleSixelDraw(m.Preview.SixelSeq))
+	} else if !wasOverlay && (m.Modal != ModalNone || m.CtxMenu.Open) && m.Preview.SixelDrawn {
+		m.Preview.SixelDrawn = false
+		m.Preview.SixelSeq++
+		scmd = tea.ClearScreen
+	}
+	m.rebuildLayout()
+	return tea.Batch(cmd, pcmd, scmd)
+}
+
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -28,18 +43,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		wasOverlay := m.Modal != ModalNone || m.CtxMenu.Open
 		cmd := m.handleKey(msg)
-		pcmd := m.updatePreview()
-		var scmd tea.Cmd
-		if wasOverlay && m.Modal == ModalNone && !m.CtxMenu.Open && m.ShowPreview && m.Preview.SixelData != "" {
-			m.Preview.SixelSeq++
-			scmd = tea.Batch(tea.ClearScreen, scheduleSixelDraw(m.Preview.SixelSeq))
-		} else if !wasOverlay && (m.Modal != ModalNone || m.CtxMenu.Open) && m.Preview.SixelDrawn {
-			m.Preview.SixelDrawn = false
-			m.Preview.SixelSeq++
-			scmd = tea.ClearScreen
-		}
-		m.rebuildLayout()
-		return m, tea.Batch(cmd, pcmd, scmd)
+		return m, m.finishInteraction(wasOverlay, cmd)
 
 	case tea.PasteMsg:
 		return m, m.handlePasteMsg(msg)
@@ -47,18 +51,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		wasOverlay := m.Modal != ModalNone || m.CtxMenu.Open
 		cmd := m.handleMouse(msg)
-		pcmd := m.updatePreview()
-		var scmd tea.Cmd
-		if wasOverlay && m.Modal == ModalNone && !m.CtxMenu.Open && m.ShowPreview && m.Preview.SixelData != "" {
-			m.Preview.SixelSeq++
-			scmd = tea.Batch(tea.ClearScreen, scheduleSixelDraw(m.Preview.SixelSeq))
-		} else if !wasOverlay && (m.Modal != ModalNone || m.CtxMenu.Open) && m.Preview.SixelDrawn {
-			m.Preview.SixelDrawn = false
-			m.Preview.SixelSeq++
-			scmd = tea.ClearScreen
-		}
-		m.rebuildLayout()
-		return m, tea.Batch(cmd, pcmd, scmd)
+		return m, m.finishInteraction(wasOverlay, cmd)
 
 	case pdfPreviewMsg:
 		if msg.Ok {
@@ -860,6 +853,10 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 		if m.Modal == ModalSFTP && !m.SFTPUI.Adding && !m.SFTPUI.PassMode && !m.SFTPUI.TunnelMode {
 			if isPress && btn == tea.MouseLeft {
 				t := m.hitTest(mx, my)
+				if m.Editor.EncodingMenuOpen && (t == nil || t.Kind != "editor_btn" || (t.Action != "encoding" && t.Action != "encoding_item")) {
+					m.Editor.EncodingMenuOpen = false
+					return nil
+				}
 				if t != nil {
 					switch t.Kind {
 					case "sftp_row":
@@ -925,10 +922,20 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 			}
 			if isPress && btn == tea.MouseLeft {
 				t := m.hitTest(mx, my)
+				if m.Editor.EncodingMenuOpen && (t == nil || t.Kind != "editor_btn" || (t.Action != "encoding" && t.Action != "encoding_item")) {
+					m.Editor.EncodingMenuOpen = false
+					return nil
+				}
 				if t != nil {
 					switch t.Kind {
 					case "editor_btn":
 						switch t.Action {
+						case "encoding":
+							m.toggleEditorEncodingMenu()
+						case "encoding_item":
+							if t.RowIdx >= 0 && t.RowIdx < len(fs.AllTextEncodings) {
+								m.applyEditorEncoding(fs.AllTextEncodings[t.RowIdx])
+							}
 						case "files":
 							m.toggleEditorExplorer()
 						case "exp_git_init":
@@ -1019,6 +1026,10 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 			}
 			if isPress && btn == tea.MouseLeft {
 				t := m.hitTest(mx, my)
+				if m.Editor.EncodingMenuOpen && (t == nil || t.Kind != "editor_btn" || (t.Action != "encoding" && t.Action != "encoding_item")) {
+					m.Editor.EncodingMenuOpen = false
+					return nil
+				}
 				if t != nil {
 					switch t.Kind {
 					case "search_mode":
@@ -1488,7 +1499,6 @@ func (m *Model) finishDragDrop(x, y int) tea.Cmd {
 	}
 	return m.startTransferOp(verb, m.Drag.Paths, destDir, copyMode, false)
 }
-
 
 func (m *Model) handleCtxMenuKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {

@@ -51,9 +51,9 @@ func TestModelNavigationAndDragDrop(t *testing.T) {
 
 	// Simulate drag-and-drop from row0 (alpha.txt) to pane1 (rightDir)
 	m.Update(tea.MouseClickMsg{
-		X:      row0.Rect.X + 1,
-		Y:      row0.Rect.Y,
-		
+		X: row0.Rect.X + 1,
+		Y: row0.Rect.Y,
+
 		Button: tea.MouseLeft,
 	})
 	m.Update(tea.MouseMotionMsg{
@@ -64,9 +64,9 @@ func TestModelNavigationAndDragDrop(t *testing.T) {
 		t.Fatalf("expected drag to become active after motion")
 	}
 	_, cmd := m.Update(tea.MouseReleaseMsg{
-		X:      pane1.Rect.X + 5,
-		Y:      pane1.Rect.Y + 5,
-		
+		X: pane1.Rect.X + 5,
+		Y: pane1.Rect.Y + 5,
+
 		Button: tea.MouseLeft,
 	})
 	for cmd != nil {
@@ -100,9 +100,9 @@ func TestModelNavigationAndDragDrop(t *testing.T) {
 		t.Fatalf("expected beta.txt row")
 	}
 	m.Update(tea.MouseClickMsg{
-		X:      betaRow.Rect.X + 1,
-		Y:      betaRow.Rect.Y,
-		
+		X: betaRow.Rect.X + 1,
+		Y: betaRow.Rect.Y,
+
 		Button: tea.MouseRight,
 	})
 	if !m.CtxMenu.Open {
@@ -311,12 +311,12 @@ func TestModelNavigationAndDragDrop(t *testing.T) {
 	if grab0 == nil || target1 == nil {
 		t.Fatalf("expected pane_grab and pane targets")
 	}
-	m.Update(tea.MouseClickMsg{X: grab0.Rect.X + 2, Y: grab0.Rect.Y,  Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: target1.Rect.X + 5, Y: target1.Rect.Y + 5, })
+	m.Update(tea.MouseClickMsg{X: grab0.Rect.X + 2, Y: grab0.Rect.Y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: target1.Rect.X + 5, Y: target1.Rect.Y + 5})
 	if !m.PaneDrag.Active {
 		t.Fatalf("expected PaneDrag to be active")
 	}
-	m.Update(tea.MouseReleaseMsg{X: target1.Rect.X + 5, Y: target1.Rect.Y + 5,  Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: target1.Rect.X + 5, Y: target1.Rect.Y + 5, Button: tea.MouseLeft})
 	if m.Panes[0].Path != p1Before || m.Panes[1].Path != p0Before {
 		t.Fatalf("expected panes to swap (%s <-> %s), got (%s, %s)", p0Before, p1Before, m.Panes[0].Path, m.Panes[1].Path)
 	}

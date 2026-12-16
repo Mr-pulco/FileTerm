@@ -221,3 +221,21 @@ func TestInitGitAndGetGitStatus(t *testing.T) {
 		t.Fatalf("expected untracked status '?' for uiy, got %q", statuses["uiy"])
 	}
 }
+
+func TestTextEncodingsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	sample := "café € résumé\nligne 2"
+	for _, enc := range AllTextEncodings {
+		p := filepath.Join(dir, string(enc)+".txt")
+		if err := WriteTextFileWithEncoding(p, sample, true, enc); err != nil {
+			t.Fatalf("write %s failed: %v", enc, err)
+		}
+		got, crlf, det, err := ReadTextFileWithEncoding(p, 1024*1024)
+		if err != nil {
+			t.Fatalf("read %s failed: %v", enc, err)
+		}
+		if !crlf || det != enc || got != sample {
+			t.Fatalf("encoding %s mismatch: crlf=%v det=%s got=%q", enc, crlf, det, got)
+		}
+	}
+}

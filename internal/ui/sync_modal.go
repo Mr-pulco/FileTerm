@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // SyncUIState tracks the differential sync modal (Local <-> SFTP or Local <-> Local).

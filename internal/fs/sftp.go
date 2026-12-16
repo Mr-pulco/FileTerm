@@ -391,57 +391,56 @@ func (m *SFTPManager) HasCachedDir(profile, remoteDir string) bool {
 
 // ReadTextFile reads a remote text file for editing in CodeEditor.
 func (m *SFTPManager) ReadTextFile(profile, remotePath string, maxBytes int64) (string, bool, error) {
+	raw, hadCRLF, _, err := m.ReadTextFileWithEncoding(profile, remotePath, maxBytes)
+	return raw, hadCRLF, err
+}
+
+// ReadTextFileWithEncoding reads a remote text file and detects its encoding and EOL style.
+func (m *SFTPManager) ReadTextFileWithEncoding(profile, remotePath string, maxBytes int64) (string, bool, TextEncoding, error) {
 	cli, err := m.client(profile)
 	if err != nil {
-		return "", false, err
+		return "", false, EncUTF8, err
 	}
 	info, err := cli.Stat(remotePath)
 	if err != nil {
-		return "", false, err
+		return "", false, EncUTF8, err
 	}
 	if info.IsDir() {
-		return "", false, fmt.Errorf("impossible d'éditer un dossier")
+		return "", false, EncUTF8, fmt.Errorf("impossible d'éditer un dossier")
 	}
 	if maxBytes > 0 && info.Size() > maxBytes {
-		return "", false, fmt.Errorf("fichier trop volumineux (%s > %s)", FormatSize(info.Size()), FormatSize(maxBytes))
+		return "", false, EncUTF8, fmt.Errorf("fichier trop volumineux (%s > %s)", FormatSize(info.Size()), FormatSize(maxBytes))
 	}
 	f, err := cli.Open(remotePath)
 	if err != nil {
-		return "", false, err
+		return "", false, EncUTF8, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(f)
 	if err != nil {
-		return "", false, err
+		return "", false, EncUTF8, err
 	}
-	if bytes.IndexByte(data, 0) != -1 || !utf8.Valid(data) {
-		return "", false, fmt.Errorf("fichier binaire non éditable en texte")
-	}
-	raw := string(data)
-	hadCRLF := strings.Contains(raw, "\r\n")
-	if hadCRLF {
-		raw = strings.ReplaceAll(raw, "\r\n", "\n")
-	}
-	return raw, hadCRLF, nil
+	return DecodeTextBytes(data)
 }
 
 // WriteTextFile writes edited text back to a remote SFTP file.
 func (m *SFTPManager) WriteTextFile(profile, remotePath, content string, useCRLF bool) error {
+	return m.WriteTextFileWithEncoding(profile, remotePath, content, useCRLF, EncUTF8)
+}
+
+// WriteTextFileWithEncoding writes edited text back to a remote SFTP file using enc.
+func (m *SFTPManager) WriteTextFileWithEncoding(profile, remotePath, content string, useCRLF bool, enc TextEncoding) error {
 	cli, err := m.client(profile)
 	if err != nil {
 		return err
 	}
-	out := strings.ReplaceAll(content, "\x00", "")
-	if useCRLF {
-		out = strings.ReplaceAll(out, "\r\n", "\n")
-		out = strings.ReplaceAll(out, "\n", "\r\n")
-	}
+	out := EncodeTextBytes(content, useCRLF, enc)
 	f, err := cli.OpenFile(remotePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if _, err := io.WriteString(f, out); err != nil {
+	if _, err := f.Write(out); err != nil {
 		return err
 	}
 	m.InvalidateDir(profile, path.Dir(remotePath))
@@ -785,7 +784,6 @@ func (m *SFTPManager) Chmod(profile, remotePath string, mode os.FileMode) error 
 	return cli.Chmod(clean, mode)
 }
 
-
 // RunCommand executes a shell command on an active SSH connection.
 func (m *SFTPManager) RunCommand(profile, remoteDir, cmdStr string) (string, error) {
 	m.mu.Lock()
@@ -807,7 +805,6 @@ func (m *SFTPManager) RunCommand(profile, remoteDir, cmdStr string) (string, err
 	out, err := sess.CombinedOutput(fullCmd)
 	return string(out), err
 }
-
 
 // StatRemote returns the size and modification time of a remote SFTP file.
 func (m *SFTPManager) StatRemote(profile, remotePath string) (int64, time.Time, error) {

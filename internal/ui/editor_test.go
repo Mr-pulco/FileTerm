@@ -68,7 +68,6 @@ func TestEditorDuplicateAndBackspace(t *testing.T) {
 	}
 }
 
-
 func TestEditorMultiOccurrences(t *testing.T) {
 	tmp := t.TempDir()
 	f := filepath.Join(tmp, "multi.go")
@@ -119,7 +118,6 @@ func TestEditorMultiOccurrences(t *testing.T) {
 	}
 }
 
-
 func TestEditorSelectAll(t *testing.T) {
 	tmp := t.TempDir()
 	f := filepath.Join(tmp, "all.txt")
@@ -163,7 +161,6 @@ func TestEditorSelectAll(t *testing.T) {
 	}
 }
 
-
 func TestEditorPasteMsg(t *testing.T) {
 	tmp := t.TempDir()
 	f := filepath.Join(tmp, "paste.txt")
@@ -189,7 +186,6 @@ func TestEditorPasteMsg(t *testing.T) {
 		t.Fatalf("expected Undo to restore 'hello world', got %q", got)
 	}
 }
-
 
 func TestEditorRangeSelIndentGoToDiff(t *testing.T) {
 	tmp := t.TempDir()
@@ -266,7 +262,6 @@ func TestTermHistSearchAndHexPreview(t *testing.T) {
 	}
 }
 
-
 func TestEditorDoubleAndTripleClick(t *testing.T) {
 	ce := NewCodeEditor("hello world_123\nsecond line\n", ".txt", 60, 10)
 	gw := ce.gutterWidth()
@@ -283,7 +278,6 @@ func TestEditorDoubleAndTripleClick(t *testing.T) {
 		t.Fatalf("expected triple-click to select full line 0, got %q", ce.SelectedText())
 	}
 }
-
 
 func TestEditorWordMoveLineRegexFormatAndQueue(t *testing.T) {
 	// Word navigation, word delete, line move
@@ -346,7 +340,6 @@ func TestEditorWordMoveLineRegexFormatAndQueue(t *testing.T) {
 	}
 }
 
-
 func TestEditorExplorerAndSFTPHitTargets(t *testing.T) {
 	tmp := t.TempDir()
 	sub := filepath.Join(tmp, "sub")
@@ -396,7 +389,6 @@ func TestEditorExplorerAndSFTPHitTargets(t *testing.T) {
 	}
 }
 
-
 func TestSFTPFormCursorPasteAndExplorerBack(t *testing.T) {
 	tmp := t.TempDir()
 	sub := filepath.Join(tmp, "child")
@@ -437,7 +429,6 @@ func TestSFTPFormCursorPasteAndExplorerBack(t *testing.T) {
 		t.Fatalf("expected ModalFilter Input='abc', got %q", m.Input.Value())
 	}
 }
-
 
 func TestEditorExplorerCreateDirFileAndContextMenu(t *testing.T) {
 	tmp := t.TempDir()
@@ -485,7 +476,6 @@ func TestEditorExplorerCreateDirFileAndContextMenu(t *testing.T) {
 			m.CtxMenu.Open, m.Editor.ExplorerInputMode)
 	}
 }
-
 
 func TestConfirmDeleteEverywhere(t *testing.T) {
 	tmp := t.TempDir()
@@ -543,5 +533,36 @@ func TestEditorDeleteLine(t *testing.T) {
 	m.Update(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
 	if m.Editor.Code.Value() != "alpha\nbeta\ngamma\n" {
 		t.Fatalf("undo failed, got %q", m.Editor.Code.Value())
+	}
+}
+
+func TestEditorEncodingMenuAndSave(t *testing.T) {
+	tmp := t.TempDir()
+	f := filepath.Join(tmp, "bom.txt")
+	_ = os.WriteFile(f, []byte{0xEF, 0xBB, 0xBF, 'h', 'i'}, 0o644)
+
+	m := NewModel(tmp)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.openEditor(f)
+
+	if m.Editor.Encoding != "utf8-bom" {
+		t.Fatalf("expected utf8-bom on open, got %q", m.Editor.Encoding)
+	}
+
+	// Open encoding menu with F8 and pick 1 (UTF-8 sans BOM)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF8})
+	if !m.Editor.EncodingMenuOpen {
+		t.Fatalf("expected EncodingMenuOpen true after F8")
+	}
+	m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
+	if m.Editor.EncodingMenuOpen || m.Editor.Encoding != "utf8" || !m.Editor.Dirty {
+		t.Fatalf("expected utf8 & Dirty=true, got enc=%q dirty=%v open=%v", m.Editor.Encoding, m.Editor.Dirty, m.Editor.EncodingMenuOpen)
+	}
+	if !m.saveEditor() {
+		t.Fatalf("saveEditor failed")
+	}
+	raw, _ := os.ReadFile(f)
+	if string(raw) != "hi" {
+		t.Fatalf("expected BOM stripped on save, got %x", raw)
 	}
 }

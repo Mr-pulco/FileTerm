@@ -1,154 +1,60 @@
 # FileTerm
 
-Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble Tea v2](https://charm.land/bubbletea/v2) et [Lip Gloss v2](https://charm.land/lipgloss/v2), conçu pour offrir l'ergonomie d'un explorateur graphique directement dans le terminal (souris complète, glisser-déposer, double panneau, éditeur de code, SFTP).
+Explorateur de fichiers TUI en Go ([Bubble Tea v2](https://charm.land/bubbletea/v2) + [Lip Gloss v2](https://charm.land/lipgloss/v2)) avec support complet souris, glisser-déposer, double panneau, archives virtuelles, SFTP/tunnels SSH, Git interactif, terminal intégré et éditeur de code.
 
 ## Fonctionnalités
 
-- **Navigation souris & clavier** : clic, double-clic, `Ctrl+Clic` / `Shift+Clic` (multi-sélection), molette, menu contextuel au clic droit avec sous-menus, breadcrumbs cliquables, historique Précédent/Suivant par panneau, et navigation clavier dans la barre latérale (`Shift+Tab` / `Alt+0`).
-- **Double panneau & Onglets** : mode double panneau (`s`), onglets multiples par panneau (`Ctrl+T` / `Ctrl+W`), interversion des panneaux par glisser-déposer sur la bordure supérieure ou l'en-tête, et redimensionnement dynamique à la souris (glisser sur les bordures) ou au clavier (`[ / ]`, `< / >`).
-- **Glisser-déposer (Drag & Drop)** : déplacer (`Glisser`) ou copier (`Ctrl+Glisser`) des fichiers/dossiers entre panneaux, vers un sous-dossier, un segment de breadcrumb, la barre latérale ou une connexion SFTP.
-- **Barre latérale** : Accès rapide, lecteurs logiques (`C:\`, etc.), **Favoris** persistants et connexions **SFTP/SSH** avec indicateur d'état actif (`●` vert).
-- **Opérations fichiers & archives** :
-  - Copier, couper, coller et transferts SFTP asynchrones avec **barre de progression** et annulation (`Échap`).
-  - **Historique Undo (`Ctrl+Z`)** : annule le dernier renommage, déplacement, copie, création ou envoi à la Corbeille.
-  - **Navigation & édition intra-archive (`archive://`)** : ouvrez `.zip`, `.tar`, `.tar.gz`, `.tgz` avec `Entrée` ou double-clic exactement comme un dossier classique — parcourez l'arborescence, éditez et sauvegardez les fichiers internes (`F4`/`e` + `Ctrl+S`), ajoutez des fichiers (copier-coller ou glisser-déposer), renommez (`F2`), supprimez (`Suppr` avec confirmation) ou extrayez vers l'autre panneau sans décompresser manuellement.
-  - Renommer (`F2`), renommage en masse sur multi-sélection (`F2`), nouveau dossier (`F7`), nouveau fichier (`Ctrl+N` / `F6`).
-  - Suppression vers la Corbeille Windows (`Suppr` / `F8`) ou suppression définitive (`Shift+Suppr`).
-  - Compression vers `.zip`, `.tar`, `.tar.gz`, `.7z`, extraction (`Extraire ici` / `Extraire vers dossier`) et aperçu du contenu d'archive.
-  - Propriétés détaillées (`Alt+Entrée`) avec taille récursive, empreintes `SHA-256` / `SHA-512` (vérification `v`), déblocage Windows `Zone.Identifier` (`z`), métadonnées **EXIF** et modification des permissions (`chmod` octal via `c` ou menu contextuel).
-  - **Aperçu enrichi (`p`)** : rendu Sixel haute résolution pour images & **PDF multipage** (`Alt+PgUp`/`PgDn`), aperçu `.docx`/`.doc`, tableaux alignés `.xlsx`/`.csv`/`.tsv`, métadonnées **EXIF/RAW**, formatage JSON et coloration syntaxique multi-langages.
-  - **Palette de commandes (`Ctrl+Shift+P` / `F1`)** : accès rapide à toutes les actions, thèmes, favoris et profils SFTP.
-  - **Tiroir terminal persistant (`Ctrl+J` / `Ctrl+\``)** : session PowerShell intégrée en bas de fenêtre, synchronisée avec le dossier actif.
-  - **Persistance de session** : sauvegarde et restaure les onglets, chemins des panneaux, proportions du split et état de la barre latérale.
-  - `Ouvrir avec` (dialogue système Windows, éditeurs détectés, commande personnalisée).
-- **Éditeur de code intégré (`F4` / `e`)** :
-  - Édition de fichiers locaux, **distants SFTP** (`sftp://...`) **et intra-archive** (`archive://...`, sauvegarde directe dans `.zip`/`.tar.gz`).
-  - Coloration syntaxique multi-langages (`.go`, `.js`/`.ts`, `.py`, `.json`, `.ps1`, `.bat`/`.cmd`, `.sh`, `.md`, `.yaml`/`.ini`).
-  - Fermeture automatique des délimiteurs (`()`, `{}`, `[]`, `""`, `''`, `` `` ``), saut intelligent, indentation automatique et expansion de bloc `{|}` sur `Entrée`.
-  - `Ctrl+Z` / `Ctrl+Y` (Undo/Redo), `Ctrl+F` / `Ctrl+H` (Rechercher/Remplacer), `Ctrl+D` (dupliquer ligne), `Alt+K` (supprimer la ligne), `Ctrl+K` / `Alt+:` (commenter), `Ctrl+O` / `Alt+O` (panneau droit Symboles & Variables), `Ctrl+Space` (autocomplétion), `Ctrl+S` (sauvegarder, préservation `CRLF`/`LF`).
-- **Exécution dans un nouveau terminal (`x`)** : lance `.ps1`, `.py`, `.go`, `.js`, `.ts`, `.bat`, `.cmd`, `.sh`, `.rb`, `.pl`, `.exe` dans une nouvelle fenêtre Windows Terminal en conservant le profil par défaut.
-- **Recherche rapide récursive (`Ctrl+F` / `Ctrl+P` / `F3`)** : parcours concurrent multi-workers avec annulation instantanée, mode **Nom** (fuzzy/scoring) ou **Contenu** (`Tab`).
-- **Outils intégrés** :
-  - **SFTP / SSH (`Ctrl+G`)** : gestionnaire de profils (ajout, modification, suppression, agent SSH `openssh-ssh-agent` / `SSH_AUTH_SOCK`, clé SSH ou mot de passe en mémoire session, déconnexion clavier `x`), vérification stricte `~/.ssh/known_hosts` (empreinte `SHA-256`), `chmod` distant, navigation asynchrone avec cache et transferts local ↔ distant.
-  - **Mode Diff (`d`) & Diff ligne-à-ligne (`v`)** : comparaison visuelle entre les deux panneaux (`+`, `>`, `<`, `≠`) et diff unifié entre deux fichiers.
-  - **Analyseur d'espace disque (`u`)** : scan récursif avec barres de pourcentage.
-  - **Intégration Git (`Alt+G`)** : branche courante dans le breadcrumb, statuts `M` / `A` / `?` / `D` / `R`, bouton `⎇ Git Init`, et panneau Git interactif (`stage`/`unstage`, `commit`, `pull`/`push`, `diff`, `checkout`/création de branche).
-  - **Synchronisation différentielle (`Ctrl+Shift+S`)** : comparaison Local ↔ SFTP (ou Local ↔ Local) par taille et horodatage avec prévisualisation avant transfert.
-  - **Ligne de commande rapide (`:`)** : exécution de commandes PowerShell dans le répertoire actif.
-  - **Configurateur de thème (`t`)** : 14 thèmes intégrés + personnalisation hexadécimale des 14 couleurs (`theme.json`).
+- **Panneaux & Navigation** : double panneau (`s`), onglets (`Ctrl+T`/`Ctrl+W`), redimensionnement souris/clavier, barre latérale (Accès rapide, lecteurs, Favoris, SFTP/SSH), glisser-déposer (déplacement local, copie vers/depuis SFTP), menus contextuels.
+- **Fichiers & Archives** : copier/couper/coller avec progression, débit et Undo (`Ctrl+Z`), renommage simple/masse (`F2`), corbeille/suppression avec confirmation, propriétés (`Alt+Entrée` : taille, `SHA-256`/`SHA-512`, `Zone.Identifier`, EXIF, `chmod`), navigation et édition directe dans `.zip`/`.tar`/`.tar.gz` (`archive://`).
+- **Aperçu (`p`)** : Sixel haute résolution (images, PDF multipage), `.docx`/`.doc`, tableaux `.xlsx`/`.csv`/`.tsv`, EXIF/RAW, coloration syntaxique, vue Hex/Strings (`Alt+H`).
+- **Éditeur IDE (`F4`/`e`)** : édition locale, SFTP et intra-archive, explorateur intégré (`Ctrl+B`), panneau Symboles (`Ctrl+O`), autocomplétion (`Ctrl+Space`), multi-curseur (`F2`/`Ctrl+Shift+L`), recherche/remplacement regex (`Ctrl+F`/`Ctrl+H`), diff avant sauvegarde (`Alt+D`), formatage (`Alt+Shift+F`), sélection d'encodage (`F8` : UTF-8, UTF-8 BOM, UTF-16 LE/BE, Windows-1252) et préservation `LF`/`CRLF`.
+- **SFTP & Tunnels SSH (`Ctrl+G`)** : profils persistants, agent SSH, vérification `known_hosts`, tunnels locaux (`-L`), distants (`-R`) et SOCKS5 (`-D`), synchronisation différentielle (`Ctrl+Shift+S`).
+- **Git & Outils** : branche et statuts dans les panneaux, Git interactif (`Alt+G` : stage/commit/pull/push/branches + détection de secrets), tiroir terminal PowerShell/SSH (`Ctrl+J`), recherche récursive (`Ctrl+F`), analyseur disque (`u`), palette (`Ctrl+Shift+P`/`F1`), 14 thèmes (`t`).
 
 ## Raccourcis principaux
 
-### Navigation, fichiers & outils
+### Panneaux & outils
 
 | Raccourci | Action |
 |---|---|
-| `↑/↓`, `j/k` | Naviguer dans la liste |
-| `Entrée` / `Dbl-clic` | Ouvrir dossier, archive ou fichier |
-| `Backspace` / `←` | Dossier parent |
+| `↑/↓`, `Entrée`, `←` | Naviguer, ouvrir (dossier/archive/fichier), dossier parent |
 | `Alt+←` / `Alt+→` | Historique Précédent / Suivant |
-| `Tab` | Changer de panneau |
-| `Shift+Tab` / `Alt+0` | Focus barre latérale (`↑/↓`, `Entrée`, `x`:Déco SFTP, `e`, `Suppr`, Clic droit Corbeille) |
-| `F10` / `m` | Focus barre d'outils (`←/→/↑/↓`, `Entrée`) |
-| `Ctrl+T` / `Ctrl+W` | Nouvel onglet / Fermer l'onglet |
-| `Ctrl+L` | Aller au chemin (local, `sftp://`, `archive://`) |
+| `Tab` / `Shift+Tab` | Changer de panneau / Focus barre latérale |
+| `Ctrl+T` / `Ctrl+W` / `Ctrl+L` | Nouvel onglet / Fermer / Aller au chemin |
 | `Espace` / `Ctrl+A` | Sélectionner / Tout sélectionner |
-| `Ctrl+C` / `X` / `V` | Copier / Couper / Coller (file d'attente + débit/ETA) |
-| `Ctrl+Z` | Annuler la dernière opération fichier (hors éditeur) |
-| `Ctrl+Maj+C` | Copier le chemin d'accès |
-| `Ctrl+N` / `F6` | Nouveau fichier |
-| `F7` | Nouveau dossier |
-| `F2` | Renommer (ou renommage en masse) |
-| `Suppr` / `Shift+Suppr` | Corbeille / Suppression définitive (avec confirmation) |
-| `F4` / `e` | Éditeur de code IDE (local, SFTP & archives) |
-| `x` | Exécuter dans un nouveau terminal |
-| `/` | Filtrer le dossier courant |
-| `Ctrl+F` / `F3` | Recherche récursive (Nom / Contenu) |
-| `Alt+Entrée` | Propriétés (taille, SHA-256/512, `v`:Vérif, `z`:Débloquer, `c`:chmod) |
-| `s` / `b` (`Ctrl+B`) / `p` / `.` | Split / Barre latérale / Aperçu / Cachés |
-| `d` / `v` | Diff Split / Diff fichier-à-fichier |
-| `Alt+G` / `Ctrl+Shift+S` | Panneau Git interactif (détection secrets) / Sync Local ↔ SFTP |
-| `u` / `:` | Analyseur disque / Commande shell |
-| `Ctrl+J` / `Ctrl+\`` | Tiroir terminal persistant (`Ctrl+R`:Hist, `Alt+S`:SSH/PS) |
-| `Ctrl+Shift+P` / `F1` | Palette de commandes |
-| `Alt+PgUp` / `Alt+PgDn` | Page PDF ou Hex/Strings (`Alt+H`:Hex↔Strings) |
-| `F9` / `Échap` | Mode Sélection Texte |
-| `Ctrl+G` | Gestionnaire SFTP/SSH (`t`:Tunnels `-L`/`-R`/`-D`, `x`:Déco, `e`:Édit, `d`:Suppr) |
-| `t` / `?` / `q` | Thèmes / Aide / Quitter |
+| `Ctrl+C` / `X` / `V` / `Z` | Copier / Couper / Coller / Annuler |
+| `Ctrl+N` / `F7` / `F2` / `Suppr` | Nouveau fichier / Dossier / Renommer / Supprimer |
+| `F4` / `e` | Éditeur de code IDE |
+| `/` / `Ctrl+F` | Filtrer le dossier / Recherche récursive (Nom/Contenu) |
+| `Alt+Entrée` / `p` / `s` / `b` / `.` | Propriétés / Aperçu / Split / Barre latérale / Cachés |
+| `d` / `v` / `u` / `x` | Diff Split / Diff fichiers / Espace disque / Exécuter |
+| `Ctrl+G` / `Alt+G` / `Ctrl+Shift+S` | SFTP & Tunnels / Git interactif / Sync Local ↔ SFTP |
+| `Ctrl+J` / `:` | Tiroir terminal / Commande rapide |
+| `Ctrl+Shift+P` / `t` / `F9` / `?` / `q` | Palette / Thèmes / Sélection texte / Aide / Quitter |
 
-### Éditeur de code IDE (`F4` / `e`)
+### Éditeur de code (`F4` / `e`)
 
 | Raccourci | Action |
 |---|---|
-| `Ctrl+B` / `Alt+E` | Afficher / Focus explorateur IDE (`Entrée/→`, `←`, `n`, `F7`, `F2`, `Suppr`, Clic droit) |
-| `Ctrl+S` | Sauvegarder (alerte conflit SFTP si modifié à distance) |
-| `Ctrl+A` / `Shift+Flèches` | Tout sélectionner / Sélection par plage (Double-clic mot, Triple-clic ligne) |
-| `Ctrl+←/→` / `Ctrl+Backspace` | Sauter / Supprimer mot par mot (`Ctrl+Shift+←/→` pour sélectionner) |
-| `Tab` / `Shift+Tab` | Indenter / Désindenter le bloc sélectionné |
-| `Alt+↑` / `Alt+↓` | Déplacer la ligne ou le bloc haut/bas |
-| `Ctrl+G` / `Alt+D` | Aller à `ligne[:col]` / Diff avant sauvegarde |
-| `Alt+Shift+F` | Formater (`gofmt`, JSON, espaces fin de ligne) |
-| `F2` / `Ctrl+Shift+L` | Modifier toutes les occurrences (multi-curseur, `Ctrl+L` depuis `Ctrl+F`) |
-| `Ctrl+O` / `Alt+O` | Afficher / Focus panneau Symboles & Variables |
-| `Ctrl+Space` | Autocomplétion (`Tab`/`Entrée`:Valider) |
-| `Ctrl+F` / `Ctrl+H` | Rechercher / Remplacer (`Alt+C`:Casse, `Alt+R`:Regex) |
+| `Ctrl+B` / `Alt+E` | Afficher / Focus explorateur IDE (`n`, `F7`, `F2`, `Suppr`, `g`:Git Init) |
+| `Ctrl+O` / `Alt+O` / `Ctrl+Space` | Panneau Symboles / Autocomplétion |
+| `Ctrl+S` / `F8` | Sauvegarder / Choisir l'encodage (`UTF-8`, `BOM`, `UTF-16`, `CP1252`) |
 | `Ctrl+D` / `Alt+K` / `Ctrl+K` | Dupliquer / Supprimer / Commenter la ligne |
+| `Ctrl+F` / `Ctrl+H` / `F2` | Rechercher / Remplacer / Multi-curseur occurrences |
+| `Ctrl+G` / `Alt+D` / `Alt+Shift+F` | Aller à `ligne[:col]` / Diff / Formater |
+| `Alt+↑/↓` / `Tab` / `Shift+Tab` | Déplacer ligne ou bloc / Indenter ou désindenter |
 | `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir |
 
-## Compilation & installation
+## Compilation & tests
 
 ```powershell
+go vet ./...
 go test ./...
 go build -o fileterm.exe .
 ```
 
-Pour lancer depuis n'importe quel terminal, ajoutez le dossier du binaire au `PATH` (et éventuellement un alias PowerShell `Set-Alias -Name ftm -Value fileterm.exe` dans `$PROFILE`).
+## Architecture
 
-## Structure du projet
-
-```text
-FileTerm/
-├── main.go                       # Point d'entrée Bubble Tea v2
-└── internal/
-    ├── fs/                       # Système de fichiers, archives, SFTP, recherche, Git, Diff, DiskUsage, progression
-    │   ├── archive.go
-    │   ├── diff.go
-    │   ├── diskusage.go
-    │   ├── entry.go
-    │   ├── git.go
-    │   ├── ops.go
-    │   ├── platform_windows.go / platform_unix.go
-    │   ├── progress.go
-    │   ├── props.go
-    │   ├── run.go
-    │   ├── search.go
-    │   └── sftp.go
-    └── ui/                       # Interface, éditeur, thèmes, souris, drag-and-drop, watcher fsnotify
-        ├── actions.go
-        ├── editor.go
-        ├── highlight.go
-        ├── model.go
-        ├── pane.go
-        ├── theme.go
-        ├── types.go
-        ├── update.go / view.go
-        └── watcher.go
-```
-
-
-## Nouveautés récentes
-
-- **Éditeur avancé (`F4` / `e`)** :
-  - `Ctrl+A`, `Shift+Flèches`, `Ctrl+Shift+←/→`, glisser-déposer souris, double-clic (mot), triple-clic (ligne).
-  - `F2` / `Ctrl+Shift+L` (ou `Ctrl+L` depuis `Ctrl+F`) : édition multi-curseur de toutes les occurrences.
-  - `Tab` / `Shift+Tab` (indentation de bloc), `Alt+↑/↓` (déplacement de ligne/bloc), `Ctrl+←/→` / `Ctrl+Backspace`.
-  - `Ctrl+G` (aller à `ligne[:col]`), `Alt+D` (diff avant sauvegarde), `Alt+Shift+F` (formatage `gofmt`/JSON/espaces), `Alt+C` / `Alt+R` (casse & regex dans `Ctrl+F`/`Ctrl+H`).
-  - Détection de conflit distant SFTP avant écrasement à la sauvegarde.
-- **Tunnels SSH (`Ctrl+G` → `t`)** :
-  - Création et gestion de tunnels **Locaux (`-L`)**, **Distants (`-R`)** et **Dynamiques SOCKS5 (`-D`)** directement via les connexions SSH actives.
-- **Tiroir Terminal (`Ctrl+J` / `Ctrl+` `)** :
-  - Historique persistant (`session.json`), recherche incrémentale `Ctrl+R`, et bascule shell SSH distant (`Alt+S`).
-- **Aperçu Binaire & Sécurité** :
-  - Vue Hexadécimale et extraction `Strings` (`Alt+H`, pagination `Alt+PgUp/Dn`).
-  - File de transfert avec débit (`Mo/s`) et ETA.
-  - Détection de secrets (clés privées, tokens) avant commit dans la modale Git (`Alt+G`).
+- `main.go` : point d'entrée Bubble Tea v2.
+- `internal/fs/` : opérations fichiers, encodages, archives VFS, SFTP/tunnels SSH, Git, Diff, Sync, EXIF, recherche, secrets, analyse disque.
+- `internal/ui/` : interface TUI, éditeur de code, coloration syntaxique, aperçus Sixel/PDF/Office, tiroir terminal, thèmes, souris/glisser-déposer, watcher `fsnotify`.

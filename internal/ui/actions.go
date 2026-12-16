@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/atotto/clipboard"
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 )
 
 var ansiEscapeRe = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
@@ -1646,11 +1646,12 @@ func (m *Model) jumpToOutlineSymbol(idx int) {
 func (m *Model) openEditor(path string) {
 	var content string
 	var hadCRLF bool
+	enc := fs.EncUTF8
 	var err error
 	var rSize int64
 	var rMod time.Time
 	if prof, rPath, ok := fs.ParseSFTPPath(path); ok && m.SFTP != nil {
-		content, hadCRLF, err = m.SFTP.ReadTextFile(prof, rPath, 4*1024*1024)
+		content, hadCRLF, enc, err = m.SFTP.ReadTextFileWithEncoding(prof, rPath, 4*1024*1024)
 		if err == nil {
 			if sz, mt, serr := m.SFTP.StatRemote(prof, rPath); serr == nil {
 				rSize = sz
@@ -1661,12 +1662,10 @@ func (m *Model) openEditor(path string) {
 		var raw []byte
 		raw, err = fs.ReadArchiveFile(archPath, innerPath, 4*1024*1024)
 		if err == nil {
-			s := string(raw)
-			hadCRLF = strings.Contains(s, "\r\n")
-			content = strings.ReplaceAll(s, "\r\n", "\n")
+			content, hadCRLF, enc, err = fs.DecodeTextBytes(raw)
 		}
 	} else {
-		content, hadCRLF, err = fs.ReadTextFile(path, 4*1024*1024)
+		content, hadCRLF, enc, err = fs.ReadTextFileWithEncoding(path, 4*1024*1024)
 	}
 	if err != nil {
 		m.setStatus("Éditeur: "+err.Error(), true)
@@ -1689,20 +1688,22 @@ func (m *Model) openEditor(path string) {
 	}
 
 	m.Editor = EditorState{
-		Path:            path,
-		FileName:        filepath.Base(path),
-		Original:        content,
-		Dirty:           false,
-		UseCRLF:         hadCRLF,
-		RemoteSize:      rSize,
-		RemoteModTime:   rMod,
-		Code:            ce,
-		ExplorerOpen:    keepExplorer,
-		ExplorerDir:     keepExpDir,
-		ExplorerEntries: keepExpEntries,
-		ExplorerCursor:  keepExpCur,
-		ExplorerScroll:  keepExpScroll,
-		ExplorerIsGit:   keepExpIsGit,
+		Path:             path,
+		FileName:         filepath.Base(path),
+		Original:         content,
+		Dirty:            false,
+		UseCRLF:          hadCRLF,
+		Encoding:         enc,
+		OriginalEncoding: enc,
+		RemoteSize:       rSize,
+		RemoteModTime:    rMod,
+		Code:             ce,
+		ExplorerOpen:     keepExplorer,
+		ExplorerDir:      keepExpDir,
+		ExplorerEntries:  keepExpEntries,
+		ExplorerCursor:   keepExpCur,
+		ExplorerScroll:   keepExpScroll,
+		ExplorerIsGit:    keepExpIsGit,
 	}
 	_, _, innerW, areaH2 := m.editorDimensions()
 	_ = innerW
@@ -1724,7 +1725,7 @@ func (m *Model) saveEditor() bool {
 				}
 			}
 		}
-		err = m.SFTP.WriteTextFile(prof, rPath, val, m.Editor.UseCRLF)
+		err = m.SFTP.WriteTextFileWithEncoding(prof, rPath, val, m.Editor.UseCRLF, m.Editor.Encoding)
 		if err == nil {
 			m.Editor.ForceRemoteOverwrite = false
 			if sz, mt, serr := m.SFTP.StatRemote(prof, rPath); serr == nil {
@@ -1733,27 +1734,68 @@ func (m *Model) saveEditor() bool {
 			}
 		}
 	} else if archPath, innerPath, ok := fs.ParseArchivePath(m.Editor.Path); ok {
-		out := val
-		if m.Editor.UseCRLF {
-			out = strings.ReplaceAll(out, "\n", "\r\n")
-		}
-		err = fs.ArchiveWriteFile(archPath, innerPath, []byte(out))
+		err = fs.ArchiveWriteFile(archPath, innerPath, fs.EncodeTextBytes(val, m.Editor.UseCRLF, m.Editor.Encoding))
 	} else {
-		err = fs.WriteTextFile(m.Editor.Path, val, m.Editor.UseCRLF)
+		err = fs.WriteTextFileWithEncoding(m.Editor.Path, val, m.Editor.UseCRLF, m.Editor.Encoding)
 	}
 	if err != nil {
 		m.setStatus("Erreur sauvegarde: "+err.Error(), true)
 		return false
 	}
 	m.Editor.Original = val
+	m.Editor.OriginalEncoding = m.Editor.Encoding
 	m.Editor.Dirty = false
 	m.refreshAll()
 	m.setStatus("Enregistré: "+m.Editor.FileName, false)
 	return true
 }
 
+func (m *Model) toggleEditorEncodingMenu() {
+	m.Editor.EncodingMenuOpen = !m.Editor.EncodingMenuOpen
+	if m.Editor.EncodingMenuOpen {
+		m.Editor.EncodingCursor = 0
+		for i, enc := range fs.AllTextEncodings {
+			if enc == m.Editor.Encoding {
+				m.Editor.EncodingCursor = i
+				break
+			}
+		}
+	}
+}
+
+func (m *Model) applyEditorEncoding(enc fs.TextEncoding) {
+	m.Editor.Encoding = enc
+	m.Editor.EncodingMenuOpen = false
+	m.Editor.Dirty = m.Editor.Code.Value() != m.Editor.Original || m.Editor.Encoding != m.Editor.OriginalEncoding
+	m.setStatus("Encodage: "+enc.Label(), false)
+}
+
 func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 	m.Editor.Dragging = false
+	if m.Editor.EncodingMenuOpen {
+		switch msg.String() {
+		case "esc", "f8":
+			m.Editor.EncodingMenuOpen = false
+		case "up", "k":
+			if m.Editor.EncodingCursor > 0 {
+				m.Editor.EncodingCursor--
+			}
+		case "down", "j":
+			if m.Editor.EncodingCursor < len(fs.AllTextEncodings)-1 {
+				m.Editor.EncodingCursor++
+			}
+		case "enter":
+			if m.Editor.EncodingCursor >= 0 && m.Editor.EncodingCursor < len(fs.AllTextEncodings) {
+				m.applyEditorEncoding(fs.AllTextEncodings[m.Editor.EncodingCursor])
+			}
+		case "1", "2", "3", "4", "5":
+			idx := int(msg.String()[0] - '1')
+			if idx >= 0 && idx < len(fs.AllTextEncodings) {
+				m.applyEditorEncoding(fs.AllTextEncodings[idx])
+			}
+		}
+		return nil
+	}
 	if m.Editor.ConfirmClose {
 		switch msg.String() {
 		case "o", "y", "enter":
@@ -1762,10 +1804,10 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 				m.Modal = ModalNone
 			}
 		case "t":
-		m.SFTPUI.TunnelMode = true
-		m.SFTPUI.TunnelAdding = false
-		m.SFTPUI.TunnelCursor = 0
-	case "n":
+			m.SFTPUI.TunnelMode = true
+			m.SFTPUI.TunnelAdding = false
+			m.SFTPUI.TunnelCursor = 0
+		case "n":
 			m.Editor.ConfirmClose = false
 			m.Modal = ModalNone
 		case "esc":
@@ -2073,16 +2115,16 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "esc", "alt+o", "tab":
 			m.Editor.OutlineFocus = false
 		case "ctrl+b":
-		m.toggleEditorExplorer()
-		return nil
-	case "alt+e":
-		if !m.Editor.ExplorerOpen {
 			m.toggleEditorExplorer()
-		} else {
-			m.Editor.ExplorerFocus = !m.Editor.ExplorerFocus
-		}
-		return nil
-	case "ctrl+o":
+			return nil
+		case "alt+e":
+			if !m.Editor.ExplorerOpen {
+				m.toggleEditorExplorer()
+			} else {
+				m.Editor.ExplorerFocus = !m.Editor.ExplorerFocus
+			}
+			return nil
+		case "ctrl+o":
 			m.toggleEditorOutline()
 		case "up", "k":
 			if m.Editor.OutlineCursor > 0 {
@@ -2189,6 +2231,9 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.updateEditorCompletions(true)
 	case "ctrl+s":
 		m.saveEditor()
+		return nil
+	case "f8":
+		m.toggleEditorEncodingMenu()
 		return nil
 	case "ctrl+z":
 		m.Editor.Code.Undo()

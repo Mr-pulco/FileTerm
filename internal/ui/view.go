@@ -1294,7 +1294,7 @@ func (m Model) overlayEditorModal(base string) string {
 		eol = "CRLF"
 	}
 	titleTxt := fmt.Sprintf("✎ ÉDITEUR — %s%s (%s)", m.Editor.FileName, dirtyMark, eol)
-	titleW := innerW - 77
+	titleW := innerW - 92
 	if titleW < 10 {
 		titleW = 10
 	}
@@ -1302,6 +1302,15 @@ func (m Model) overlayEditorModal(base string) string {
 	if m.Editor.Dirty {
 		titleStyle = surfBg.Foreground(colYellow).Bold(true)
 	}
+	encLabel := "[" + m.Editor.Encoding.ShortLabel() + "]"
+	encPad := padRight(strings.Repeat(" ", (13-runeWidth(encLabel))/2)+encLabel, 13)
+	encBg := colBorder
+	encFg := colYellow
+	if m.Editor.EncodingMenuOpen {
+		encBg = colActive
+		encFg = colBg
+	}
+	btnEnc := lipgloss.NewStyle().Background(encBg).Foreground(encFg).Bold(true).Render(encPad)
 	filesBg := colBorder
 	filesFg := colText
 	if m.Editor.ExplorerOpen {
@@ -1325,7 +1334,7 @@ func (m Model) overlayEditorModal(base string) string {
 	btnOutline := lipgloss.NewStyle().Background(outBg).Foreground(outFg).Bold(true).Render(" [Symboles ^O] ")
 	btnSave := lipgloss.NewStyle().Background(colGreen).Foreground(colBg).Bold(true).Render(" [Sauvegarder ^S]  ")
 	btnClose := lipgloss.NewStyle().Background(colBorder).Foreground(colRed).Bold(true).Render(" [Fermer] ")
-	headerLine := titleStyle.Render(padRight(titleTxt, titleW)) + btnFiles + gap2 + btnDiff + gap2 + btnOutline + gap2 + btnSave + gap2 + btnClose
+	headerLine := titleStyle.Render(padRight(titleTxt, titleW)) + btnEnc + gap2 + btnFiles + gap2 + btnDiff + gap2 + btnOutline + gap2 + btnSave + gap2 + btnClose
 	sep := surfBg.Foreground(colMuted).Render(strings.Repeat("─", innerW))
 
 	var footerLine string
@@ -1405,9 +1414,39 @@ func (m Model) overlayEditorModal(base string) string {
 			footerLine = lipgloss.NewStyle().Background(colCursorBg).Foreground(colActive).Bold(true).Render(padRight(status, innerW))
 		}
 	} else {
-		status := fmt.Sprintf("L%d C%d | %d lignes | ^S:Sauv ^G:Ligne Alt+D:Diff ^A:Tout ^F/^H:Cherch F2:Occur ^K:Comm",
-			m.Editor.Code.Row+1, m.Editor.Code.Col+1, m.Editor.Code.LineCount())
-		footerLine = surfBg.Foreground(colMuted).Render(padRight(status, innerW))
+		barBg := lipgloss.NewStyle().Background(colCursorBg)
+		posBadge := lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true).
+			Render(fmt.Sprintf(" L%d C%d · %d lignes ", m.Editor.Code.Row+1, m.Editor.Code.Col+1, m.Editor.Code.LineCount()))
+		keySt := barBg.Foreground(colYellow).Bold(true)
+		lblSt := barBg.Foreground(colText)
+		divSt := barBg.Foreground(colMuted)
+		hints := []struct{ k, l string }{
+			{"^S", "Sauv"},
+			{"^G", "Ligne"},
+			{"^D", "Dupl"},
+			{"Alt+K", "Suppr"},
+			{"^K", "Comm"},
+			{"^F/^H", "Cherch"},
+			{"F2", "Occur"},
+			{"Alt+D", "Diff"},
+		}
+		var sb strings.Builder
+		sb.WriteString(posBadge)
+		usedW := runeWidth(fmt.Sprintf(" L%d C%d · %d lignes ", m.Editor.Code.Row+1, m.Editor.Code.Col+1, m.Editor.Code.LineCount()))
+		for _, h := range hints {
+			segW := 2 + runeWidth(h.k) + 1 + runeWidth(h.l)
+			if usedW+segW > innerW {
+				break
+			}
+			sb.WriteString(divSt.Render("  "))
+			sb.WriteString(keySt.Render(h.k))
+			sb.WriteString(lblSt.Render(" " + h.l))
+			usedW += segW
+		}
+		if usedW < innerW {
+			sb.WriteString(barBg.Render(strings.Repeat(" ", innerW-usedW)))
+		}
+		footerLine = sb.String()
 	}
 
 	var bodyView string
@@ -1516,6 +1555,37 @@ func (m Model) overlayEditorModal(base string) string {
 		by = 0
 	}
 	out := placeOverlay(bx, by, box, base)
+
+	if m.Editor.EncodingMenuOpen {
+		menuW := 28
+		menuX := bx + 3 + innerW - 92
+		if menuX+menuW > bx+bw-2 {
+			menuX = bx + bw - 2 - menuW
+		}
+		if menuX < bx+1 {
+			menuX = bx + 1
+		}
+		menuY := by + 3
+		var rows []string
+		for i, enc := range fs.AllTextEncodings {
+			mark := "  "
+			if enc == m.Editor.Encoding {
+				mark = "✓ "
+			}
+			line := fmt.Sprintf("%d. %s%s", i+1, mark, enc.Label())
+			st := surfBg.Foreground(colText)
+			if i == m.Editor.EncodingCursor {
+				st = lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true)
+			}
+			rows = append(rows, st.Render(padRight(line, menuW-2)))
+		}
+		menuBox := lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(colActive).
+			Background(colSurface).
+			Render(strings.Join(rows, "\n"))
+		out = placeOverlay(menuX, menuY, menuBox, out)
+	}
 
 	if m.Editor.CompOpen && len(m.Editor.CompItems) > 0 {
 		popup := m.renderEditorCompletionPopup()
@@ -2460,6 +2530,7 @@ func (m Model) overlayHelpModal(base string) string {
 		"  Ctrl+D             Dupliquer la ligne",
 		"  Alt+K              Supprimer la ligne",
 		"  Ctrl+K / Alt+:     Commenter / Décommenter la ligne",
+		"  F8                 Choisir l'encodage (UTF-8, UTF-8 BOM, UTF-16, CP1252)",
 	}
 
 	bw, bh := 106, 36

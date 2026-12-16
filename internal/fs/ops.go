@@ -253,42 +253,11 @@ func ReadPreview(path string, maxBytes int) ([]string, bool, error) {
 // ReadTextFile reads a text file up to maxBytes for editing.
 // Returns (normalized LF content, hadCRLF, err).
 func ReadTextFile(path string, maxBytes int64) (string, bool, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", false, err
-	}
-	if info.IsDir() {
-		return "", false, fmt.Errorf("impossible d'éditer un dossier")
-	}
-	if maxBytes > 0 && info.Size() > maxBytes {
-		return "", false, fmt.Errorf("fichier trop volumineux (%s > %s)", FormatSize(info.Size()), FormatSize(maxBytes))
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", false, err
-	}
-	if bytes.IndexByte(data, 0) != -1 || !utf8.Valid(data) {
-		return "", false, fmt.Errorf("fichier binaire non éditable en texte")
-	}
-	raw := string(data)
-	hadCRLF := strings.Contains(raw, "\r\n")
-	if hadCRLF {
-		raw = strings.ReplaceAll(raw, "\r\n", "\n")
-	}
-	return raw, hadCRLF, nil
+	raw, hadCRLF, _, err := ReadTextFileWithEncoding(path, maxBytes)
+	return raw, hadCRLF, err
 }
 
 // WriteTextFile writes content back to path, restoring CRLF line endings if useCRLF is true.
 func WriteTextFile(path, content string, useCRLF bool) error {
-	// Strip any stray NUL bytes so saved files are always valid text
-	out := strings.ReplaceAll(content, "\x00", "")
-	if useCRLF {
-		out = strings.ReplaceAll(out, "\r\n", "\n")
-		out = strings.ReplaceAll(out, "\n", "\r\n")
-	}
-	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode()
-	}
-	return os.WriteFile(path, []byte(out), mode)
+	return WriteTextFileWithEncoding(path, content, useCRLF, EncUTF8)
 }

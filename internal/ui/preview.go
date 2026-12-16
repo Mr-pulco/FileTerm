@@ -633,7 +633,7 @@ func sanitizePreviewLine(s string) string {
 	for _, r := range s {
 		if r == '\t' {
 			sb.WriteString("  ")
-		} else if (r >= 0x20 && r != 0x7f && r != utf8.RuneError && (unicode.IsPrint(r) || unicode.IsMark(r))) {
+		} else if r >= 0x20 && r != 0x7f && r != utf8.RuneError && (unicode.IsPrint(r) || unicode.IsMark(r)) {
 			sb.WriteRune(r)
 		}
 	}
@@ -956,7 +956,6 @@ func formatDocPreview(filePath string) ([]string, bool) {
 	return out, true
 }
 
-
 // formatHexPreview renders an aligned hex + ASCII dump (16 bytes per row) starting at offset.
 func formatHexPreview(filePath string, offset int64, maxBytes int) ([]string, int64, bool) {
 	if maxBytes <= 0 {
@@ -1020,7 +1019,6 @@ func formatHexPreview(filePath string, offset int64, maxBytes int) ([]string, in
 	}
 	return out, total, true
 }
-
 
 // formatStringsPreview extracts printable ASCII strings (>= 4 chars) from a binary file chunk.
 func formatStringsPreview(filePath string, offset int64, maxBytes int) ([]string, int64, bool) {
