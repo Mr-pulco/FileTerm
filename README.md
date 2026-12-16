@@ -40,42 +40,61 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 
 ## Raccourcis principaux
 
+### Navigation, fichiers & outils
+
 | Raccourci | Action |
 |---|---|
 | `↑/↓`, `j/k` | Naviguer dans la liste |
-| `Entrée` / `Dbl-clic` | Ouvrir dossier ou fichier |
+| `Entrée` / `Dbl-clic` | Ouvrir dossier, archive ou fichier |
 | `Backspace` / `←` | Dossier parent |
 | `Alt+←` / `Alt+→` | Historique Précédent / Suivant |
 | `Tab` | Changer de panneau |
-| `Shift+Tab` / `Alt+0` | Focus barre latérale (`↑/↓`, `Entrée`, `x`:Déco SFTP, `e`, `Suppr`) |
+| `Shift+Tab` / `Alt+0` | Focus barre latérale (`↑/↓`, `Entrée`, `x`:Déco SFTP, `e`, `Suppr`, Clic droit Corbeille) |
 | `F10` / `m` | Focus barre d'outils (`←/→/↑/↓`, `Entrée`) |
 | `Ctrl+T` / `Ctrl+W` | Nouvel onglet / Fermer l'onglet |
+| `Ctrl+L` | Aller au chemin (local, `sftp://`, `archive://`) |
 | `Espace` / `Ctrl+A` | Sélectionner / Tout sélectionner |
-| `Ctrl+C` / `X` / `V` | Copier / Couper / Coller |
+| `Ctrl+C` / `X` / `V` | Copier / Couper / Coller (file d'attente + débit/ETA) |
 | `Ctrl+Z` | Annuler la dernière opération fichier (hors éditeur) |
 | `Ctrl+Maj+C` | Copier le chemin d'accès |
 | `Ctrl+N` / `F6` | Nouveau fichier |
 | `F7` | Nouveau dossier |
 | `F2` | Renommer (ou renommage en masse) |
-| `Suppr` / `Shift+Suppr` | Corbeille / Suppression définitive |
-| `F4` / `e` | Éditeur de texte intégré (local & SFTP) |
-| `Ctrl+K` / `Ctrl+:` | Commenter / décommenter (dans l'éditeur) |
-| `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir (dans l'éditeur) |
-| `Ctrl+F` / `Ctrl+H` | Rechercher / Remplacer (dans l'éditeur) |
+| `Suppr` / `Shift+Suppr` | Corbeille / Suppression définitive (avec confirmation) |
+| `F4` / `e` | Éditeur de code IDE (local, SFTP & archives) |
 | `x` | Exécuter dans un nouveau terminal |
 | `/` | Filtrer le dossier courant |
 | `Ctrl+F` / `F3` | Recherche récursive (Nom / Contenu) |
-| `Alt+Entrée` | Propriétés (taille, SHA-256) |
+| `Alt+Entrée` | Propriétés (taille, SHA-256/512, `v`:Vérif, `z`:Débloquer, `c`:chmod) |
 | `s` / `b` (`Ctrl+B`) / `p` / `.` | Split / Barre latérale / Aperçu / Cachés |
 | `d` / `v` | Diff Split / Diff fichier-à-fichier |
-| `Alt+G` / `Ctrl+Shift+S` | Panneau Git interactif / Sync différentielle Local ↔ SFTP |
+| `Alt+G` / `Ctrl+Shift+S` | Panneau Git interactif (détection secrets) / Sync Local ↔ SFTP |
 | `u` / `:` | Analyseur disque / Commande shell |
-| `Ctrl+J` / `Ctrl+\`` | Tiroir terminal PowerShell persistant |
+| `Ctrl+J` / `Ctrl+\`` | Tiroir terminal persistant (`Ctrl+R`:Hist, `Alt+S`:SSH/PS) |
 | `Ctrl+Shift+P` / `F1` | Palette de commandes |
-| `Alt+PgUp` / `Alt+PgDn` | Page précédente / suivante (aperçu PDF) |
+| `Alt+PgUp` / `Alt+PgDn` | Page PDF ou Hex/Strings (`Alt+H`:Hex↔Strings) |
 | `F9` / `Échap` | Mode Sélection Texte |
-| `Ctrl+G` | Gestionnaire SFTP / SSH |
+| `Ctrl+G` | Gestionnaire SFTP/SSH (`t`:Tunnels `-L`/`-R`/`-D`, `x`:Déco, `e`:Édit, `d`:Suppr) |
 | `t` / `?` / `q` | Thèmes / Aide / Quitter |
+
+### Éditeur de code IDE (`F4` / `e`)
+
+| Raccourci | Action |
+|---|---|
+| `Ctrl+B` / `Alt+E` | Afficher / Focus explorateur IDE (`Entrée/→`, `←`, `n`, `F7`, `F2`, `Suppr`, Clic droit) |
+| `Ctrl+S` | Sauvegarder (alerte conflit SFTP si modifié à distance) |
+| `Ctrl+A` / `Shift+Flèches` | Tout sélectionner / Sélection par plage (Double-clic mot, Triple-clic ligne) |
+| `Ctrl+←/→` / `Ctrl+Backspace` | Sauter / Supprimer mot par mot (`Ctrl+Shift+←/→` pour sélectionner) |
+| `Tab` / `Shift+Tab` | Indenter / Désindenter le bloc sélectionné |
+| `Alt+↑` / `Alt+↓` | Déplacer la ligne ou le bloc haut/bas |
+| `Ctrl+G` / `Alt+D` | Aller à `ligne[:col]` / Diff avant sauvegarde |
+| `Alt+Shift+F` | Formater (`gofmt`, JSON, espaces fin de ligne) |
+| `F2` / `Ctrl+Shift+L` | Modifier toutes les occurrences (multi-curseur, `Ctrl+L` depuis `Ctrl+F`) |
+| `Ctrl+O` / `Alt+O` | Afficher / Focus panneau Symboles & Variables |
+| `Ctrl+Space` | Autocomplétion (`Tab`/`Entrée`:Valider) |
+| `Ctrl+F` / `Ctrl+H` | Rechercher / Remplacer (`Alt+C`:Casse, `Alt+R`:Regex) |
+| `Ctrl+D` / `Ctrl+K` / `Alt+:` | Dupliquer la ligne / Commenter-décommenter |
+| `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir |
 
 ## Compilation & installation
 
