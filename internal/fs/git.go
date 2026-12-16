@@ -37,7 +37,8 @@ func GetGitStatus(dir string) (string, map[string]string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain=v1", "-b")
+	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", dir, "status", "--porcelain=v1", "-b")
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", nil
@@ -50,12 +51,7 @@ func GetGitStatus(dir string) (string, map[string]string) {
 	lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
 	for _, ln := range lines {
 		if strings.HasPrefix(ln, "## ") {
-			b := strings.TrimPrefix(ln, "## ")
-			if idx := strings.Index(b, "..."); idx != -1 {
-				b = b[:idx]
-			}
-			b = strings.TrimPrefix(b, "No commits yet on ")
-			branch = strings.TrimSpace(b)
+			branch = parseGitBranchLine(ln)
 			continue
 		}
 		if len(ln) < 4 {
@@ -127,7 +123,8 @@ func GetGitDetailedStatus(dir string) (string, string, []GitFileEntry, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "-C", repoRoot, "status", "--porcelain=v1", "-b")
+	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "-C", repoRoot, "status", "--porcelain=v1", "-b")
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", "", nil, err
@@ -137,12 +134,7 @@ func GetGitDetailedStatus(dir string) (string, string, []GitFileEntry, error) {
 	lines := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
 	for _, ln := range lines {
 		if strings.HasPrefix(ln, "## ") {
-			b := strings.TrimPrefix(ln, "## ")
-			if idx := strings.Index(b, "..."); idx != -1 {
-				b = b[:idx]
-			}
-			b = strings.TrimPrefix(b, "No commits yet on ")
-			branch = strings.TrimSpace(b)
+			branch = parseGitBranchLine(ln)
 			continue
 		}
 		if len(ln) < 4 {
@@ -164,6 +156,16 @@ func GetGitDetailedStatus(dir string) (string, string, []GitFileEntry, error) {
 		})
 	}
 	return repoRoot, branch, files, nil
+}
+
+func parseGitBranchLine(ln string) string {
+	b := strings.TrimPrefix(ln, "## ")
+	if idx := strings.Index(b, "..."); idx != -1 {
+		b = b[:idx]
+	}
+	b = strings.TrimPrefix(b, "No commits yet on ")
+	b = strings.TrimPrefix(b, "Initial commit on ")
+	return strings.TrimSpace(b)
 }
 
 func runGitCmd(repoRoot string, args ...string) (string, error) {

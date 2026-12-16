@@ -270,6 +270,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Modal == ModalNone {
 			m.refreshAll()
 			m.rebuildLayout()
+			return m, tea.Batch(m.Watcher.WaitCmd(), m.fetchAllGitStatusCmd())
 		}
 		return m, m.Watcher.WaitCmd()
 
@@ -930,6 +931,8 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 						switch t.Action {
 						case "files":
 							m.toggleEditorExplorer()
+						case "exp_git_init":
+							return m.initGitFromExplorer()
 						case "diff":
 							m.Editor.CompOpen = false
 							m.Editor.DiffOpen = !m.Editor.DiffOpen
@@ -1449,6 +1452,18 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
+func isDragCopyOnly(paths []string, destDir string) bool {
+	if fs.IsSFTPPath(destDir) || fs.IsArchivePath(destDir) {
+		return true
+	}
+	for _, src := range paths {
+		if fs.IsSFTPPath(src) || fs.IsArchivePath(src) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Model) finishDragDrop(x, y int) tea.Cmd {
 	target := m.dropHitTest(x, y)
 	if target == nil || len(m.Drag.Paths) == 0 {
@@ -1466,11 +1481,12 @@ func (m *Model) finishDragDrop(x, y int) tea.Cmd {
 		}
 	}
 
+	copyMode := m.Drag.CopyMode || isDragCopyOnly(m.Drag.Paths, destDir)
 	verb := "Déplacement"
-	if m.Drag.CopyMode {
+	if copyMode {
 		verb = "Copie"
 	}
-	return m.startTransferOp(verb, m.Drag.Paths, destDir, m.Drag.CopyMode, false)
+	return m.startTransferOp(verb, m.Drag.Paths, destDir, copyMode, false)
 }
 
 

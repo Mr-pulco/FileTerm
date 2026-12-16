@@ -521,3 +521,27 @@ func TestConfirmDeleteEverywhere(t *testing.T) {
 		t.Fatalf("file should still exist after cancel: %v", err)
 	}
 }
+
+func TestEditorDeleteLine(t *testing.T) {
+	tmp := t.TempDir()
+	f := filepath.Join(tmp, "del.txt")
+	_ = os.WriteFile(f, []byte("alpha\nbeta\ngamma\n"), 0o644)
+
+	m := NewModel(tmp)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.openEditor(f)
+
+	// Move to line 1 ("beta") and delete with Ctrl+Shift+K
+	m.Editor.Code.Row = 1
+	m.Editor.Code.Col = 2
+	m.Update(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl | tea.ModShift})
+	if m.Editor.Code.Value() != "alpha\ngamma\n" {
+		t.Fatalf("expected 'alpha\\ngamma\\n', got %q", m.Editor.Code.Value())
+	}
+
+	// Undo restores "beta"
+	m.Update(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+	if m.Editor.Code.Value() != "alpha\nbeta\ngamma\n" {
+		t.Fatalf("undo failed, got %q", m.Editor.Code.Value())
+	}
+}

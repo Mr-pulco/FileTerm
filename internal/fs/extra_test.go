@@ -204,3 +204,20 @@ func TestSyncPlanAndEXIF(t *testing.T) {
 		t.Fatalf("expected EXIF Make=Canon, got %+v err=%v", ex, err)
 	}
 }
+
+func TestInitGitAndGetGitStatus(t *testing.T) {
+	dir := t.TempDir()
+	if err := InitGit(dir); err != nil {
+		t.Fatalf("InitGit failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "uiy"), []byte("hello"), 0o644); err != nil {
+		t.Fatalf("write file failed: %v", err)
+	}
+	branch, statuses := GetGitStatus(dir)
+	if branch == "" {
+		t.Fatalf("expected non-empty branch after InitGit, got empty")
+	}
+	if statuses["uiy"] != "?" {
+		t.Fatalf("expected untracked status '?' for uiy, got %q", statuses["uiy"])
+	}
+}

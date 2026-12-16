@@ -176,6 +176,7 @@ type EditorState struct {
 	ExplorerEntries     []fs.Entry
 	ExplorerCursor      int
 	ExplorerScroll      int
+	ExplorerIsGit       bool
 	ExplorerInputMode   string // "", "newfile", "newdir", "rename"
 	ExplorerInput       string
 	ExplorerInputCursor int

@@ -861,9 +861,17 @@ func (m Model) overlayContextMenu(base string) string {
 }
 
 func (m Model) overlayDragGhost(base string) string {
+	copyMode := m.Drag.CopyMode
+	if !copyMode {
+		destDir := ""
+		if m.Drag.HoverTarget != nil {
+			destDir = m.Drag.HoverTarget.Path
+		}
+		copyMode = isDragCopyOnly(m.Drag.Paths, destDir)
+	}
 	action := "Déplacer"
 	bg := colActive
-	if m.Drag.CopyMode {
+	if copyMode {
 		action = "Copier"
 		bg = colGreen
 	}
@@ -1571,7 +1579,11 @@ func (m Model) renderEditorExplorer(w, h int) []string {
 			lines[1] = sep
 		}
 	}
+	showGitBtn := !m.Editor.ExplorerIsGit && !fs.IsSFTPPath(m.Editor.ExplorerDir) && !fs.IsArchivePath(m.Editor.ExplorerDir) && h > 5
 	maxRows := h - 2
+	if showGitBtn {
+		maxRows -= 2
+	}
 	for i := 0; i < maxRows; i++ {
 		idx := m.Editor.ExplorerScroll + i
 		if idx >= len(m.Editor.ExplorerEntries) {
@@ -1600,6 +1612,12 @@ func (m Model) renderEditorExplorer(w, h int) []string {
 			st = lipgloss.NewStyle().Background(bg).Foreground(colActive).Bold(true)
 		}
 		lines[2+i] = st.Render(padRight(" "+icon+ent.Name, w))
+	}
+	if showGitBtn {
+		btn := lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true).
+			Render(padRight("  ⎇ Initialiser Git (g)", w-2))
+		lines[h-2] = surfBg.Render(" ") + btn + surfBg.Render(" ")
+		lines[h-1] = surfBg.Render(strings.Repeat(" ", w))
 	}
 	return lines
 }
@@ -2440,10 +2458,11 @@ func (m Model) overlayHelpModal(base string) string {
 		"  Ctrl+Z / Ctrl+Y    Annuler / Rétablir",
 		"  Ctrl+F / Ctrl+H    Rechercher / Remplacer (Alt+C:Casse, Alt+R:Regex, ^L:Occur)",
 		"  Ctrl+D             Dupliquer la ligne",
+		"  Ctrl+Shift+K       Supprimer la ligne",
 		"  Ctrl+K / Alt+:     Commenter / Décommenter la ligne",
 	}
 
-	bw, bh := 78, 30
+	bw, bh := 106, 36
 	if bw > m.Width-2 {
 		bw = m.Width - 2
 	}

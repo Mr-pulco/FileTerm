@@ -483,6 +483,8 @@ func (m *Model) newTab() {
 	np.SortBy = cur.SortBy
 	np.SortAsc = cur.SortAsc
 	np.Refresh()
+	np.GitBranch = cur.GitBranch
+	np.GitStatus = cur.GitStatus
 	m.TabGroups[idx] = append(m.TabGroups[idx], np)
 	m.ActiveTabs[idx] = len(m.TabGroups[idx]) - 1
 	m.Panes[idx] = np
@@ -1342,6 +1344,14 @@ func (m *Model) rebuildLayout() {
 				Kind: "editor_explorer_bg",
 			})
 			maxRows := areaH - 2
+			if !m.Editor.ExplorerIsGit && !fs.IsSFTPPath(m.Editor.ExplorerDir) && !fs.IsArchivePath(m.Editor.ExplorerDir) && areaH > 5 {
+				maxRows -= 2
+				m.HitTargets = append(m.HitTargets, HitTarget{
+					Rect:   Rect{X: ix + 1, Y: by + 4 + areaH - 2, W: expW - 2, H: 1},
+					Kind:   "editor_btn",
+					Action: "exp_git_init",
+				})
+			}
 			if maxRows < 1 {
 				maxRows = 1
 			}
@@ -1357,6 +1367,14 @@ func (m *Model) rebuildLayout() {
 			outX := bodyX + codeW + 1
 			outW := ix + innerW - outX
 			maxRows := areaH - 2
+			if !m.Editor.ExplorerIsGit && !fs.IsSFTPPath(m.Editor.ExplorerDir) && !fs.IsArchivePath(m.Editor.ExplorerDir) && areaH > 5 {
+				maxRows -= 2
+				m.HitTargets = append(m.HitTargets, HitTarget{
+					Rect:   Rect{X: ix + 1, Y: by + 4 + areaH - 2, W: expW - 2, H: 1},
+					Kind:   "editor_btn",
+					Action: "exp_git_init",
+				})
+			}
 			if maxRows < 1 {
 				maxRows = 1
 			}

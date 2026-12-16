@@ -95,6 +95,21 @@ func (m *Model) fetchGitStatusCmd(paneIdx int) tea.Cmd {
 	}
 }
 
+func (m *Model) fetchAllGitStatusCmd() tea.Cmd {
+	c0 := m.fetchGitStatusCmd(0)
+	if !m.Split {
+		return c0
+	}
+	c1 := m.fetchGitStatusCmd(1)
+	if c0 == nil {
+		return c1
+	}
+	if c1 == nil {
+		return c0
+	}
+	return tea.Batch(c0, c1)
+}
+
 type transferDoneMsg struct {
 	Label     string
 	Count     int
@@ -334,22 +349,32 @@ func (m *Model) execActionArg(action, arg string, paneIdx int) tea.Cmd {
 	switch action {
 	case "back":
 		p.GoBack()
+		m.syncWatcher()
+		return m.fetchGitStatusCmd(paneIdx)
 	case "forward":
 		p.GoForward()
+		m.syncWatcher()
+		return m.fetchGitStatusCmd(paneIdx)
 	case "up":
 		p.GoUp()
+		m.syncWatcher()
+		return m.fetchGitStatusCmd(paneIdx)
 	case "refresh":
 		if m.SFTP != nil {
 			m.SFTP.InvalidateAll()
 		}
 		m.refreshAll()
 		m.setStatus("Actualisé", false)
+		return m.fetchAllGitStatusCmd()
 	case "toggle_split":
 		m.Split = !m.Split
 		if !m.Split {
 			m.ActivePane = 0
 		}
 		m.refreshAll()
+		if m.Split {
+			return m.fetchGitStatusCmd(1)
+		}
 	case "toggle_diff":
 		m.DiffMode = !m.DiffMode
 		if m.DiffMode && !m.Split {
@@ -390,7 +415,7 @@ func (m *Model) execActionArg(action, arg string, paneIdx int) tea.Cmd {
 	case "open":
 		if cur := p.CurrentEntry(); cur != nil {
 			if cur.IsDir {
-				p.Navigate(cur.Path)
+				return m.navigatePane(paneIdx, cur.Path)
 			} else if fs.IsBrowsableArchive(cur.Path) {
 				p.Navigate(fs.FormatArchivePath(cur.Path, "/"))
 			} else if fs.IsArchivePath(cur.Path) {
@@ -498,7 +523,7 @@ func (m *Model) execActionArg(action, arg string, paneIdx int) tea.Cmd {
 		}
 	case "cd_fav":
 		if arg != "" {
-			p.Navigate(arg)
+			return m.navigatePane(paneIdx, arg)
 		}
 	case "sftp_connect_side":
 		for _, prof := range fs.LoadSFTPProfiles() {
@@ -590,6 +615,8 @@ func (m *Model) execActionArg(action, arg string, paneIdx int) tea.Cmd {
 		m.startExplorerInput("rename")
 	case "exp_delete":
 		m.confirmDeleteExplorerEntry()
+	case "exp_git_init":
+		return m.initGitFromExplorer()
 	case "delete", "delete_perm":
 		paths := p.TargetPaths()
 		if len(paths) > 0 {
@@ -651,6 +678,7 @@ func (m *Model) execActionArg(action, arg string, paneIdx int) tea.Cmd {
 		} else {
 			m.refreshAll()
 			m.setStatus("Dépôt Git initialisé dans "+filepath.Base(p.Path), false)
+			return m.fetchAllGitStatusCmd()
 		}
 	case "theme":
 		m.CtxMenu.Open = false
@@ -1198,7 +1226,7 @@ func (m *Model) loadEditorExplorer(dir string) {
 	var parentPath string
 	var err error
 	if prof, rDir, ok := fs.ParseSFTPPath(dir); ok && m.SFTP != nil {
-		entries, err = m.SFTP.ReadDir(prof, rDir, false, fs.SortByName, true)
+		entries, err = m.SFTP.ReadDir(prof, rDir, true, fs.SortByName, true)
 		if rDir != "/" && rDir != "" {
 			clean := strings.TrimSuffix(rDir, "/")
 			idx := strings.LastIndex(clean, "/")
@@ -1209,7 +1237,7 @@ func (m *Model) loadEditorExplorer(dir string) {
 			parentPath = fs.FormatSFTPPath(prof, pDir)
 		}
 	} else if archPath, innerPath, ok := fs.ParseArchivePath(dir); ok {
-		entries, err = fs.ReadArchiveDir(archPath, innerPath, false, fs.SortByName, true)
+		entries, err = fs.ReadArchiveDir(archPath, innerPath, true, fs.SortByName, true)
 		if innerPath != "" {
 			clean := strings.TrimSuffix(innerPath, "/")
 			idx := strings.LastIndex(clean, "/")
@@ -1220,7 +1248,7 @@ func (m *Model) loadEditorExplorer(dir string) {
 			parentPath = fs.FormatArchivePath(archPath, pInner)
 		}
 	} else {
-		entries, err = fs.ReadDir(dir, false, fs.SortByName, true)
+		entries, err = fs.ReadDir(dir, true, fs.SortByName, true)
 		p := filepath.Dir(dir)
 		if p != dir {
 			parentPath = p
@@ -1237,6 +1265,12 @@ func (m *Model) loadEditorExplorer(dir string) {
 	m.Editor.ExplorerEntries = entries
 	m.Editor.ExplorerCursor = 0
 	m.Editor.ExplorerScroll = 0
+	if !fs.IsSFTPPath(dir) && !fs.IsArchivePath(dir) {
+		branch, _ := fs.GetGitStatus(dir)
+		m.Editor.ExplorerIsGit = branch != ""
+	} else {
+		m.Editor.ExplorerIsGit = true
+	}
 }
 
 func (m *Model) toggleEditorExplorer() {
@@ -1426,6 +1460,22 @@ func (m *Model) deleteExplorerEntry() {
 	m.setStatus("Supprimé: "+ent.Name, false)
 }
 
+func (m *Model) initGitFromExplorer() tea.Cmd {
+	dir := m.Editor.ExplorerDir
+	if dir == "" || fs.IsSFTPPath(dir) || fs.IsArchivePath(dir) {
+		m.setStatus("Git Init disponible uniquement sur un dossier local", true)
+		return nil
+	}
+	if err := fs.InitGit(dir); err != nil {
+		m.setStatus("Git Init: "+err.Error(), true)
+		return nil
+	}
+	m.loadEditorExplorer(dir)
+	m.refreshAll()
+	m.setStatus("Dépôt Git initialisé dans "+filepath.Base(dir), false)
+	return m.fetchAllGitStatusCmd()
+}
+
 func (m *Model) openExplorerContextMenu(x, y, rowIdx int) {
 	hasTarget := false
 	isRB := false
@@ -1448,6 +1498,9 @@ func (m *Model) openExplorerContextMenu(x, y, rowIdx int) {
 			{Label: "Nouveau dossier", Shortcut: "F7", Action: "exp_newdir"},
 			{Label: "Renommer", Shortcut: "F2", Action: "exp_rename", Disabled: !hasTarget},
 			{Label: "Supprimer", Shortcut: "Suppr", Action: "exp_delete", Disabled: !hasTarget, Danger: true},
+		}
+		if !m.Editor.ExplorerIsGit && !fs.IsSFTPPath(m.Editor.ExplorerDir) && !fs.IsArchivePath(m.Editor.ExplorerDir) {
+			items = append(items, ContextMenuItem{Label: "Initialiser Git", Shortcut: "g", Action: "exp_git_init"})
 		}
 	}
 	m.CtxMenu = ContextMenu{
@@ -1623,10 +1676,17 @@ func (m *Model) openEditor(path string) {
 	ce := NewCodeEditor(content, filepath.Ext(path), innerW, areaH)
 
 	keepExplorer := m.Modal == ModalEditor && m.Editor.ExplorerOpen
-	keepExpDir := m.Editor.ExplorerDir
-	keepExpEntries := m.Editor.ExplorerEntries
-	keepExpCur := m.Editor.ExplorerCursor
-	keepExpScroll := m.Editor.ExplorerScroll
+	var keepExpDir string
+	var keepExpEntries []fs.Entry
+	var keepExpCur, keepExpScroll int
+	var keepExpIsGit bool
+	if keepExplorer {
+		keepExpDir = m.Editor.ExplorerDir
+		keepExpEntries = m.Editor.ExplorerEntries
+		keepExpCur = m.Editor.ExplorerCursor
+		keepExpScroll = m.Editor.ExplorerScroll
+		keepExpIsGit = m.Editor.ExplorerIsGit
+	}
 
 	m.Editor = EditorState{
 		Path:            path,
@@ -1642,6 +1702,7 @@ func (m *Model) openEditor(path string) {
 		ExplorerEntries: keepExpEntries,
 		ExplorerCursor:  keepExpCur,
 		ExplorerScroll:  keepExpScroll,
+		ExplorerIsGit:   keepExpIsGit,
 	}
 	_, _, innerW, areaH2 := m.editorDimensions()
 	_ = innerW
@@ -1978,6 +2039,10 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.startExplorerInput("rename")
 		case "delete":
 			m.confirmDeleteExplorerEntry()
+		case "g":
+			if !m.Editor.ExplorerIsGit {
+				return m.initGitFromExplorer()
+			}
 		case "up", "k":
 			if m.Editor.ExplorerCursor > 0 {
 				m.Editor.ExplorerCursor--
@@ -2213,6 +2278,10 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.Editor.Code.AllSelected = false
 		m.Editor.Code.ClearMultiOccurrences()
 		m.Editor.Code.DuplicateLine()
+	case "ctrl+shift+k", "ctrl+K":
+		m.Editor.Code.AllSelected = false
+		m.Editor.Code.ClearMultiOccurrences()
+		m.Editor.Code.DeleteLine()
 	case "ctrl+k", "ctrl+/", "ctrl+_", "ctrl+:", "alt+/", "alt+:":
 		m.Editor.Code.AllSelected = false
 		m.Editor.Code.ClearMultiOccurrences()

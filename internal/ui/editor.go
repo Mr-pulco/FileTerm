@@ -783,6 +783,39 @@ func (e *CodeEditor) DuplicateLine() {
 	e.ensureVisible()
 }
 
+// DeleteLine deletes the current line or all selected lines (Ctrl+Shift+K).
+func (e *CodeEditor) DeleteLine() {
+	r1, _, r2, c2, ok := e.SelectionRange()
+	if !ok {
+		r1, r2 = e.Row, e.Row
+	} else if c2 == 0 && r2 > r1 {
+		r2--
+	}
+	e.pushUndo()
+	e.AllSelected = false
+	e.ClearSelection()
+	if r1 == 0 && r2 >= len(e.Lines)-1 {
+		e.Lines = [][]rune{{}}
+		e.Row = 0
+		e.Col = 0
+		e.ensureVisible()
+		return
+	}
+	newLines := make([][]rune, 0, len(e.Lines)-(r2-r1+1))
+	newLines = append(newLines, e.Lines[:r1]...)
+	newLines = append(newLines, e.Lines[r2+1:]...)
+	e.Lines = newLines
+	if r1 >= len(e.Lines) {
+		e.Row = len(e.Lines) - 1
+	} else {
+		e.Row = r1
+	}
+	if e.Col > len(e.Lines[e.Row]) {
+		e.Col = len(e.Lines[e.Row])
+	}
+	e.ensureVisible()
+}
+
 // ToggleComment toggles // or # or REM comment on the current line.
 func (e *CodeEditor) ToggleComment() {
 	e.pushUndo()

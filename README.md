@@ -25,7 +25,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
   - Édition de fichiers locaux, **distants SFTP** (`sftp://...`) **et intra-archive** (`archive://...`, sauvegarde directe dans `.zip`/`.tar.gz`).
   - Coloration syntaxique multi-langages (`.go`, `.js`/`.ts`, `.py`, `.json`, `.ps1`, `.bat`/`.cmd`, `.sh`, `.md`, `.yaml`/`.ini`).
   - Fermeture automatique des délimiteurs (`()`, `{}`, `[]`, `""`, `''`, `` `` ``), saut intelligent, indentation automatique et expansion de bloc `{|}` sur `Entrée`.
-  - `Ctrl+Z` / `Ctrl+Y` (Undo/Redo), `Ctrl+F` / `Ctrl+H` (Rechercher/Remplacer), `Ctrl+D` (dupliquer ligne), `Ctrl+K` / `Alt+:` (commenter), `Ctrl+O` / `Alt+O` (panneau droit Symboles & Variables), `Ctrl+Space` (autocomplétion), `Ctrl+S` (sauvegarder, préservation `CRLF`/`LF`).
+  - `Ctrl+Z` / `Ctrl+Y` (Undo/Redo), `Ctrl+F` / `Ctrl+H` (Rechercher/Remplacer), `Ctrl+D` (dupliquer ligne), `Ctrl+Shift+K` (supprimer la ligne), `Ctrl+K` / `Alt+:` (commenter), `Ctrl+O` / `Alt+O` (panneau droit Symboles & Variables), `Ctrl+Space` (autocomplétion), `Ctrl+S` (sauvegarder, préservation `CRLF`/`LF`).
 - **Exécution dans un nouveau terminal (`x`)** : lance `.ps1`, `.py`, `.go`, `.js`, `.ts`, `.bat`, `.cmd`, `.sh`, `.rb`, `.pl`, `.exe` dans une nouvelle fenêtre Windows Terminal en conservant le profil par défaut.
 - **Recherche rapide récursive (`Ctrl+F` / `Ctrl+P` / `F3`)** : parcours concurrent multi-workers avec annulation instantanée, mode **Nom** (fuzzy/scoring) ou **Contenu** (`Tab`).
 - **Outils intégrés** :
@@ -92,7 +92,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 | `Ctrl+O` / `Alt+O` | Afficher / Focus panneau Symboles & Variables |
 | `Ctrl+Space` | Autocomplétion (`Tab`/`Entrée`:Valider) |
 | `Ctrl+F` / `Ctrl+H` | Rechercher / Remplacer (`Alt+C`:Casse, `Alt+R`:Regex) |
-| `Ctrl+D` / `Ctrl+K` / `Alt+:` | Dupliquer la ligne / Commenter-décommenter |
+| `Ctrl+D` / `Ctrl+Shift+K` / `Ctrl+K` | Dupliquer / Supprimer / Commenter la ligne |
 | `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir |
 
 ## Compilation & installation
