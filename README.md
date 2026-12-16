@@ -17,7 +17,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
   - Suppression vers la Corbeille Windows (`Suppr` / `F8`) ou suppression définitive (`Shift+Suppr`).
   - Compression vers `.zip`, `.tar`, `.tar.gz`, `.7z`, extraction (`Extraire ici` / `Extraire vers dossier`) et aperçu du contenu d'archive.
   - Propriétés détaillées (`Alt+Entrée`) avec taille récursive, empreintes `SHA-256` / `SHA-512` (vérification `v`), déblocage Windows `Zone.Identifier` (`z`), métadonnées **EXIF** et modification des permissions (`chmod` octal via `c` ou menu contextuel).
-  - **Aperçu enrichi (`p`)** : rendu Sixel haute résolution pour images & **PDF multipage** (`Alt+PgUp`/`PgDn`), aperçu `.docx`/`.doc` (avec rendu Arabe/Farsi), tableaux alignés `.xlsx`/`.csv`/`.tsv`, métadonnées **EXIF/RAW**, formatage JSON et coloration syntaxique multi-langages.
+  - **Aperçu enrichi (`p`)** : rendu Sixel haute résolution pour images & **PDF multipage** (`Alt+PgUp`/`PgDn`), aperçu `.docx`/`.doc`, tableaux alignés `.xlsx`/`.csv`/`.tsv`, métadonnées **EXIF/RAW**, formatage JSON et coloration syntaxique multi-langages.
   - **Palette de commandes (`Ctrl+Shift+P` / `F1`)** : accès rapide flou à toutes les actions, thèmes, favoris et profils SFTP.
   - **Tiroir terminal persistant (`Ctrl+J` / `Ctrl+\``)** : session PowerShell intégrée en bas de fenêtre, synchronisée avec le dossier actif.
   - **Persistance de session (`session.json`)** : sauvegarde et restaure les onglets, chemins des panneaux, proportions du split et état de la barre latérale.
@@ -59,7 +59,7 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 | `F2` | Renommer (ou renommage en masse) |
 | `Suppr` / `Shift+Suppr` | Corbeille / Suppression définitive |
 | `F4` / `e` | Éditeur de texte intégré (local & SFTP) |
-| `Ctrl+K` / `Alt+:` | Commenter / décommenter (dans l'éditeur) |
+| `Ctrl+K` / `Ctrl+:` | Commenter / décommenter (dans l'éditeur) |
 | `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir (dans l'éditeur) |
 | `Ctrl+F` / `Ctrl+H` | Rechercher / Remplacer (dans l'éditeur) |
 | `x` | Exécuter dans un nouveau terminal |
@@ -73,9 +73,9 @@ Explorateur de fichiers TUI (Terminal User Interface) écrit en Go avec [Bubble 
 | `Ctrl+J` / `Ctrl+\`` | Tiroir terminal PowerShell persistant |
 | `Ctrl+Shift+P` / `F1` | Palette de commandes |
 | `Alt+PgUp` / `Alt+PgDn` | Page précédente / suivante (aperçu PDF) |
-| `F9` / `Échap` | Mode Sélection Texte (copier partout) |
+| `F9` / `Échap` | Mode Sélection Texte |
 | `Ctrl+G` | Gestionnaire SFTP / SSH |
-| `t` / `?` / `q` | Thèmes / Aide (scrollable) / Quitter |
+| `t` / `?` / `q` | Thèmes / Aide / Quitter |
 
 ## Compilation & installation
 
