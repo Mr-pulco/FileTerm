@@ -531,10 +531,10 @@ func TestEditorDeleteLine(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.openEditor(f)
 
-	// Move to line 1 ("beta") and delete with Ctrl+Shift+K
+	// Move to line 1 ("beta") and delete with Alt+K
 	m.Editor.Code.Row = 1
 	m.Editor.Code.Col = 2
-	m.Update(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl | tea.ModShift})
+	m.Update(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})
 	if m.Editor.Code.Value() != "alpha\ngamma\n" {
 		t.Fatalf("expected 'alpha\\ngamma\\n', got %q", m.Editor.Code.Value())
 	}

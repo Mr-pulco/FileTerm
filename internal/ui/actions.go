@@ -2278,7 +2278,7 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.Editor.Code.AllSelected = false
 		m.Editor.Code.ClearMultiOccurrences()
 		m.Editor.Code.DuplicateLine()
-	case "ctrl+shift+k", "ctrl+K":
+	case "alt+k":
 		m.Editor.Code.AllSelected = false
 		m.Editor.Code.ClearMultiOccurrences()
 		m.Editor.Code.DeleteLine()

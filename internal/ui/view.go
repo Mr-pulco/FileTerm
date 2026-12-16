@@ -2458,7 +2458,7 @@ func (m Model) overlayHelpModal(base string) string {
 		"  Ctrl+Z / Ctrl+Y    Annuler / Rétablir",
 		"  Ctrl+F / Ctrl+H    Rechercher / Remplacer (Alt+C:Casse, Alt+R:Regex, ^L:Occur)",
 		"  Ctrl+D             Dupliquer la ligne",
-		"  Ctrl+Shift+K       Supprimer la ligne",
+		"  Alt+K              Supprimer la ligne",
 		"  Ctrl+K / Alt+:     Commenter / Décommenter la ligne",
 	}
 
