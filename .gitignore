@@ -1,0 +1,13 @@
+# Binaires & builds locaux
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Logs & fichiers temporaires
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
