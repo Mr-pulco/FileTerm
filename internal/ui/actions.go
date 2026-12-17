@@ -1184,7 +1184,11 @@ func (m *Model) editorDimensions() (bw, bh, innerW, areaH int) {
 		bh = m.Height
 	}
 	innerW = bw - 6
-	areaH = bh - 7 // 2 border + 2 padding + header + sep + footer
+	tabH := 0
+	if len(m.Editor.Tabs) > 0 {
+		tabH = 2
+	}
+	areaH = bh - 7 - tabH // 2 border + 2 padding + header + [gap + tabs] + sep + footer
 	if areaH < 4 {
 		areaH = 4
 	}
@@ -1643,7 +1647,140 @@ func (m *Model) jumpToOutlineSymbol(idx int) {
 	}
 }
 
+func (m *Model) updateEditorDirty() {
+	m.Editor.Dirty = m.Editor.Code.Value() != m.Editor.Original ||
+		m.Editor.Encoding != m.Editor.OriginalEncoding ||
+		m.Editor.UseCRLF != m.Editor.OriginalCRLF
+}
+
+func (m *Model) syncEditorToTab() {
+	if m.Editor.ActiveTab < 0 || m.Editor.ActiveTab >= len(m.Editor.Tabs) {
+		return
+	}
+	m.Editor.Tabs[m.Editor.ActiveTab] = EditorTab{
+		Path:                 m.Editor.Path,
+		FileName:             m.Editor.FileName,
+		Original:             m.Editor.Original,
+		Dirty:                m.Editor.Dirty,
+		UseCRLF:              m.Editor.UseCRLF,
+		OriginalCRLF:         m.Editor.OriginalCRLF,
+		Encoding:             m.Editor.Encoding,
+		OriginalEncoding:     m.Editor.OriginalEncoding,
+		RemoteSize:           m.Editor.RemoteSize,
+		RemoteModTime:        m.Editor.RemoteModTime,
+		ForceRemoteOverwrite: m.Editor.ForceRemoteOverwrite,
+		Code:                 m.Editor.Code,
+		Symbols:              m.Editor.Symbols,
+	}
+}
+
+func (m *Model) loadEditorTab(idx int) {
+	if idx < 0 || idx >= len(m.Editor.Tabs) {
+		return
+	}
+	t := m.Editor.Tabs[idx]
+	m.Editor.ActiveTab = idx
+	m.Editor.Path = t.Path
+	m.Editor.FileName = t.FileName
+	m.Editor.Original = t.Original
+	m.Editor.Dirty = t.Dirty
+	m.Editor.UseCRLF = t.UseCRLF
+	m.Editor.OriginalCRLF = t.OriginalCRLF
+	m.Editor.Encoding = t.Encoding
+	m.Editor.OriginalEncoding = t.OriginalEncoding
+	m.Editor.RemoteSize = t.RemoteSize
+	m.Editor.RemoteModTime = t.RemoteModTime
+	m.Editor.ForceRemoteOverwrite = t.ForceRemoteOverwrite
+	m.Editor.Code = t.Code
+	m.Editor.Symbols = t.Symbols
+	m.Editor.ConfirmClose = false
+	m.Editor.EncodingMenuOpen = false
+	m.Editor.DiffOpen = false
+	m.Editor.CompOpen = false
+	_, _, _, areaH := m.editorDimensions()
+	m.Editor.Code.SetSize(m.editorCodeWidth(), areaH)
+}
+
+func (m *Model) switchEditorTab(idx int) {
+	if idx < 0 || idx >= len(m.Editor.Tabs) || idx == m.Editor.ActiveTab {
+		return
+	}
+	m.autoSaveEditorIfNeeded()
+	m.syncEditorToTab()
+	m.loadEditorTab(idx)
+}
+
+func (m *Model) closeEditorTab(idx int) {
+	if idx < 0 || idx >= len(m.Editor.Tabs) {
+		return
+	}
+	if idx != m.Editor.ActiveTab {
+		m.switchEditorTab(idx)
+	}
+	m.autoSaveEditorIfNeeded()
+	if m.Editor.Dirty {
+		m.Editor.ConfirmClose = true
+		return
+	}
+	if len(m.Editor.Tabs) <= 1 {
+		m.Modal = ModalNone
+		return
+	}
+	m.Editor.Tabs = append(m.Editor.Tabs[:idx], m.Editor.Tabs[idx+1:]...)
+	if idx >= len(m.Editor.Tabs) {
+		idx = len(m.Editor.Tabs) - 1
+	}
+	m.loadEditorTab(idx)
+}
+
+const maxEditorTabs = 7
+
+func (m *Model) newEditorTab() {
+	if m.Modal != ModalEditor {
+		return
+	}
+	if len(m.Editor.Tabs) >= maxEditorTabs {
+		m.setStatus(fmt.Sprintf("Limite de %d onglets ouverts atteinte (fermez un onglet avec Ctrl+W)", maxEditorTabs), true)
+		return
+	}
+	m.autoSaveEditorIfNeeded()
+	m.syncEditorToTab()
+	_, _, innerW, areaH := m.editorDimensions()
+	ce := NewCodeEditor("", "", innerW, areaH)
+	ce.WordWrap = m.Editor.Code.WordWrap
+	ce.WrapCol = m.Editor.Code.WrapCol
+	ce.ShowWhitespace = m.Editor.Code.ShowWhitespace
+	ce.IndentSize = m.Editor.Code.IndentSize
+	ce.IndentTabs = m.Editor.Code.IndentTabs
+	tab := EditorTab{
+		Path:             "",
+		FileName:         "Sans titre",
+		Encoding:         fs.EncUTF8,
+		OriginalEncoding: fs.EncUTF8,
+		Code:             ce,
+	}
+	m.Editor.Tabs = append(m.Editor.Tabs, tab)
+	m.loadEditorTab(len(m.Editor.Tabs) - 1)
+	m.setStatus("Nouvel onglet créé (Ctrl+S pour enregistrer)", false)
+}
+
 func (m *Model) openEditor(path string) {
+	if m.Modal == ModalEditor {
+		cleanTarget := filepath.Clean(path)
+		for i, t := range m.Editor.Tabs {
+			if t.Path != "" && filepath.Clean(t.Path) == cleanTarget {
+				m.switchEditorTab(i)
+				return
+			}
+		}
+		if len(m.Editor.Tabs) >= maxEditorTabs {
+			m.setStatus(fmt.Sprintf("Limite de %d onglets ouverts atteinte (fermez un onglet avec Ctrl+W)", maxEditorTabs), true)
+			return
+		}
+		m.autoSaveEditorIfNeeded()
+		m.syncEditorToTab()
+	}
+
 	var content string
 	var hadCRLF bool
 	enc := fs.EncUTF8
@@ -1679,13 +1816,39 @@ func (m *Model) openEditor(path string) {
 	var keepExpEntries []fs.Entry
 	var keepExpCur, keepExpScroll int
 	var keepExpIsGit bool
+	var keepTabs []EditorTab
+	keepOutline := false
+	if m.Modal == ModalEditor {
+		keepTabs = m.Editor.Tabs
+		keepOutline = m.Editor.OutlineOpen
+	}
 	if keepExplorer {
 		keepExpDir = m.Editor.ExplorerDir
 		keepExpEntries = m.Editor.ExplorerEntries
 		keepExpCur = m.Editor.ExplorerCursor
 		keepExpScroll = m.Editor.ExplorerScroll
 		keepExpIsGit = m.Editor.ExplorerIsGit
+		ce.WordWrap = m.Editor.Code.WordWrap
+		ce.ShowWhitespace = m.Editor.Code.ShowWhitespace
+		ce.IndentSize = m.Editor.Code.IndentSize
+		ce.IndentTabs = m.Editor.Code.IndentTabs
 	}
+
+	newTab := EditorTab{
+		Path:             path,
+		FileName:         filepath.Base(path),
+		Original:         content,
+		Dirty:            false,
+		UseCRLF:          hadCRLF,
+		OriginalCRLF:     hadCRLF,
+		Encoding:         enc,
+		OriginalEncoding: enc,
+		RemoteSize:       rSize,
+		RemoteModTime:    rMod,
+		Code:             ce,
+	}
+	keepTabs = append(keepTabs, newTab)
+	activeIdx := len(keepTabs) - 1
 
 	m.Editor = EditorState{
 		Path:             path,
@@ -1693,26 +1856,35 @@ func (m *Model) openEditor(path string) {
 		Original:         content,
 		Dirty:            false,
 		UseCRLF:          hadCRLF,
+		OriginalCRLF:     hadCRLF,
 		Encoding:         enc,
 		OriginalEncoding: enc,
 		RemoteSize:       rSize,
 		RemoteModTime:    rMod,
 		Code:             ce,
+		Tabs:             keepTabs,
+		ActiveTab:        activeIdx,
 		ExplorerOpen:     keepExplorer,
 		ExplorerDir:      keepExpDir,
 		ExplorerEntries:  keepExpEntries,
 		ExplorerCursor:   keepExpCur,
 		ExplorerScroll:   keepExpScroll,
 		ExplorerIsGit:    keepExpIsGit,
+		OutlineOpen:      keepOutline,
 	}
-	_, _, innerW, areaH2 := m.editorDimensions()
-	_ = innerW
+	_, _, _, areaH2 := m.editorDimensions()
 	m.Editor.Code.SetSize(m.editorCodeWidth(), areaH2)
 	m.refreshEditorSymbols()
+	m.syncEditorToTab()
 	m.Modal = ModalEditor
 }
 
 func (m *Model) saveEditor() bool {
+	if m.Editor.Path == "" {
+		m.Editor.SaveAsOpen = true
+		m.Editor.SaveAsInput = ""
+		return false
+	}
 	val := m.Editor.Code.Value()
 	var err error
 	if prof, rPath, ok := fs.ParseSFTPPath(m.Editor.Path); ok && m.SFTP != nil {
@@ -1744,10 +1916,81 @@ func (m *Model) saveEditor() bool {
 	}
 	m.Editor.Original = val
 	m.Editor.OriginalEncoding = m.Editor.Encoding
+	m.Editor.OriginalCRLF = m.Editor.UseCRLF
 	m.Editor.Dirty = false
+	m.syncEditorToTab()
 	m.refreshAll()
 	m.setStatus("Enregistré: "+m.Editor.FileName, false)
 	return true
+}
+
+func (m *Model) autoSaveEditorIfNeeded() {
+	if m.AutoSaveOnFocus && m.Modal == ModalEditor && m.Editor.Dirty && m.Editor.Path != "" {
+		m.saveEditor()
+	}
+}
+
+func (m *Model) toggleEditorAutoSave() {
+	m.AutoSaveOnFocus = !m.AutoSaveOnFocus
+	m.saveSession()
+	if m.AutoSaveOnFocus {
+		m.setStatus("Sauvegarde: Au changement de focus", false)
+	} else {
+		m.setStatus("Sauvegarde: Manuelle (Ctrl+S)", false)
+	}
+}
+
+func (m *Model) toggleEditorEOL() {
+	m.Editor.UseCRLF = !m.Editor.UseCRLF
+	m.updateEditorDirty()
+	eol := "LF"
+	if m.Editor.UseCRLF {
+		eol = "CRLF"
+	}
+	m.setStatus("Fin de ligne: "+eol, false)
+}
+
+func (m *Model) openWrapLimitInput() {
+	m.Editor.WrapLimitOpen = true
+	if m.Editor.Code.WrapCol > 0 {
+		m.Editor.WrapLimitInput = fmt.Sprintf("%d", m.Editor.Code.WrapCol)
+	} else {
+		m.Editor.WrapLimitInput = ""
+	}
+}
+func (m *Model) toggleWordWrap() {
+	m.Editor.Code.WordWrap = !m.Editor.Code.WordWrap
+	m.Editor.Code.ensureVisible()
+	if m.Editor.Code.WordWrap {
+		if m.Editor.Code.WrapCol > 0 {
+			m.setStatus(fmt.Sprintf("Wrap activé (%d car.)", m.Editor.Code.WrapCol), false)
+		} else {
+			m.setStatus("Wrap activé (auto)", false)
+		}
+	} else {
+		m.setStatus("Retour à la ligne automatique désactivé", false)
+	}
+}
+
+func (m *Model) toggleWhitespace() {
+	m.Editor.Code.ShowWhitespace = !m.Editor.Code.ShowWhitespace
+	if m.Editor.Code.ShowWhitespace {
+		m.setStatus("Caractères invisibles affichés", false)
+	} else {
+		m.setStatus("Caractères invisibles masqués", false)
+	}
+}
+
+func (m *Model) cycleEditorIndent() {
+	if !m.Editor.Code.IndentTabs && m.Editor.Code.IndentSize != 4 {
+		m.Editor.Code.IndentSize = 4
+	} else if !m.Editor.Code.IndentTabs && m.Editor.Code.IndentSize == 4 {
+		m.Editor.Code.IndentTabs = true
+	} else {
+		m.Editor.Code.IndentTabs = false
+		m.Editor.Code.IndentSize = 2
+	}
+	m.setStatus("Indentation: "+m.Editor.Code.IndentLabel(), false)
 }
 
 func (m *Model) toggleEditorEncodingMenu() {
@@ -1766,7 +2009,7 @@ func (m *Model) toggleEditorEncodingMenu() {
 func (m *Model) applyEditorEncoding(enc fs.TextEncoding) {
 	m.Editor.Encoding = enc
 	m.Editor.EncodingMenuOpen = false
-	m.Editor.Dirty = m.Editor.Code.Value() != m.Editor.Original || m.Editor.Encoding != m.Editor.OriginalEncoding
+	m.updateEditorDirty()
 	m.setStatus("Encodage: "+enc.Label(), false)
 }
 
@@ -1801,7 +2044,7 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "o", "y", "enter":
 			if m.saveEditor() {
 				m.Editor.ConfirmClose = false
-				m.Modal = ModalNone
+				m.closeEditorTab(m.Editor.ActiveTab)
 			}
 		case "t":
 			m.SFTPUI.TunnelMode = true
@@ -1809,7 +2052,8 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.SFTPUI.TunnelCursor = 0
 		case "n":
 			m.Editor.ConfirmClose = false
-			m.Modal = ModalNone
+			m.Editor.Dirty = false
+			m.closeEditorTab(m.Editor.ActiveTab)
 		case "esc":
 			m.Editor.ConfirmClose = false
 		}
@@ -1847,6 +2091,84 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			if m.saveEditor() {
 				m.Editor.DiffLines = fs.ComputeLineDiffText(m.Editor.Original, m.Editor.Code.Value())
 				m.Editor.DiffScroll = 0
+			}
+		}
+		return nil
+	}
+
+	if m.Editor.WrapLimitOpen {
+		switch msg.String() {
+		case "esc":
+			m.Editor.WrapLimitOpen = false
+		case "enter":
+			lim := 0
+			fmt.Sscanf(strings.TrimSpace(m.Editor.WrapLimitInput), "%d", &lim)
+			if lim < 0 {
+				lim = 0
+			}
+			m.Editor.Code.WrapCol = lim
+			m.Editor.Code.WordWrap = true
+			m.Editor.Code.ensureVisible()
+			m.Editor.WrapLimitOpen = false
+			if lim > 0 {
+				m.setStatus(fmt.Sprintf("Limite wrap: %d caractères", lim), false)
+			} else {
+				m.setStatus("Limite wrap: auto (largeur fenêtre)", false)
+			}
+		case "backspace":
+			rs := []rune(m.Editor.WrapLimitInput)
+			if len(rs) > 0 {
+				m.Editor.WrapLimitInput = string(rs[:len(rs)-1])
+			}
+		default:
+			if msg.Text != "" && msg.Text[0] >= '0' && msg.Text[0] <= '9' {
+				m.Editor.WrapLimitInput += msg.Text
+			}
+		}
+		return nil
+	}
+
+	if m.Editor.SaveAsOpen {
+		switch msg.String() {
+		case "esc":
+			m.Editor.SaveAsOpen = false
+		case "enter":
+			name := strings.TrimSpace(m.Editor.SaveAsInput)
+			m.Editor.SaveAsOpen = false
+			if name == "" {
+				return nil
+			}
+			target := name
+			if !filepath.IsAbs(name) && !fs.IsSFTPPath(name) && !fs.IsArchivePath(name) {
+				baseDir := m.Editor.ExplorerDir
+				if baseDir == "" {
+					baseDir = m.activePane().Path
+				}
+				if fs.IsSFTPPath(baseDir) {
+					if prof, rDir, ok := fs.ParseSFTPPath(baseDir); ok {
+						target = fs.FormatSFTPPath(prof, stdpath.Join(rDir, name))
+					}
+				} else {
+					target = filepath.Join(baseDir, name)
+				}
+			}
+			m.Editor.Path = target
+			m.Editor.FileName = filepath.Base(target)
+			m.Editor.Code.Ext = strings.ToLower(filepath.Ext(target))
+			if m.saveEditor() {
+				m.refreshEditorSymbols()
+				if m.Editor.ExplorerOpen && m.Editor.ExplorerDir != "" {
+					m.loadEditorExplorer(m.Editor.ExplorerDir)
+				}
+			}
+		case "backspace":
+			rs := []rune(m.Editor.SaveAsInput)
+			if len(rs) > 0 {
+				m.Editor.SaveAsInput = string(rs[:len(rs)-1])
+			}
+		default:
+			if msg.Text != "" {
+				m.Editor.SaveAsInput += msg.Text
 			}
 		}
 		return nil
@@ -1993,16 +2315,6 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
-	if msg.Code == tea.KeyBackspace {
-		m.Editor.Code.Backspace()
-		m.Editor.Dirty = m.Editor.Code.Value() != m.Editor.Original
-		m.refreshEditorSymbols()
-		if m.Editor.CompOpen {
-			m.updateEditorCompletions(false)
-		}
-		return nil
-	}
-
 	// Explorer inline input mode (newfile / newdir / rename / confirm_del / confirm_empty_rb)
 	if m.Editor.ExplorerOpen && m.Editor.ExplorerInputMode != "" {
 		if m.Editor.ExplorerInputMode == "confirm_empty_rb" {
@@ -2047,7 +2359,7 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			if txt, err := clipboard.ReadAll(); err == nil && txt != "" {
 				m.Editor.ExplorerInput = insertAtCursor(m.Editor.ExplorerInput, &m.Editor.ExplorerInputCursor, txt)
 			}
-		case "backspace":
+		case "backspace", "ctrl+h":
 			m.Editor.ExplorerInput = backspaceAtCursor(m.Editor.ExplorerInput, &m.Editor.ExplorerInputCursor)
 		case "delete":
 			m.Editor.ExplorerInput = deleteAtCursor(m.Editor.ExplorerInput, &m.Editor.ExplorerInputCursor)
@@ -2141,6 +2453,16 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	if msg.Code == tea.KeyBackspace {
+		m.Editor.Code.Backspace()
+		m.updateEditorDirty()
+		m.refreshEditorSymbols()
+		if m.Editor.CompOpen {
+			m.updateEditorCompletions(false)
+		}
+		return nil
+	}
+
 	// Autocomplete popup navigation when open
 	if m.Editor.CompOpen {
 		switch msg.String() {
@@ -2178,15 +2500,36 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			return nil
 		}
+		if !m.Editor.Code.MultiActive && m.Editor.Code.Row >= 0 && m.Editor.Code.Row < len(m.Editor.Code.Lines) {
+			lineTxt := string(m.Editor.Code.Lines[m.Editor.Code.Row]) + "\n"
+			if err := clipboard.WriteAll(lineTxt); err != nil {
+				m.setStatus("Erreur copie: "+err.Error(), true)
+			} else {
+				m.setStatus("Ligne copiée", false)
+			}
+			return nil
+		}
 	case "ctrl+x":
 		if m.Editor.Code.HasSelection() {
 			if err := clipboard.WriteAll(m.Editor.Code.SelectedText()); err != nil {
 				m.setStatus("Erreur copie: "+err.Error(), true)
 			} else {
 				m.Editor.Code.DeleteSelection()
-				m.Editor.Dirty = m.Editor.Code.Value() != m.Editor.Original
+				m.updateEditorDirty()
 				m.refreshEditorSymbols()
 				m.setStatus("Sélection coupée", false)
+			}
+			return nil
+		}
+		if !m.Editor.Code.MultiActive && m.Editor.Code.Row >= 0 && m.Editor.Code.Row < len(m.Editor.Code.Lines) {
+			lineTxt := string(m.Editor.Code.Lines[m.Editor.Code.Row]) + "\n"
+			if err := clipboard.WriteAll(lineTxt); err != nil {
+				m.setStatus("Erreur coupe: "+err.Error(), true)
+			} else {
+				m.Editor.Code.DeleteLine()
+				m.updateEditorDirty()
+				m.refreshEditorSymbols()
+				m.setStatus("Ligne coupée", false)
 			}
 			return nil
 		}
@@ -2194,8 +2537,69 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		if txt, err := clipboard.ReadAll(); err == nil && txt != "" {
 			m.Editor.CompOpen = false
 			m.Editor.Code.Paste(txt)
-			m.Editor.Dirty = m.Editor.Code.Value() != m.Editor.Original
+			m.updateEditorDirty()
 			m.refreshEditorSymbols()
+		}
+		return nil
+	case "alt+j":
+		m.Editor.CompOpen = false
+		if cnt := m.Editor.Code.AddNextOccurrence(); cnt > 0 {
+			m.setStatus(fmt.Sprintf("%d curseur(s) actif(s)", cnt), false)
+		} else {
+			m.setStatus("Aucun mot sous le curseur", true)
+		}
+		return nil
+	case "ctrl+]", "alt+m":
+		if !m.Editor.Code.JumpToMatchingBracket() {
+			m.setStatus("Aucune paire correspondante", true)
+		}
+		return nil
+	case "alt+a":
+		m.toggleEditorAutoSave()
+		return nil
+	case "alt+l":
+		m.toggleEditorEOL()
+		return nil
+	case "alt+z":
+		m.toggleWordWrap()
+		return nil
+	case "alt+shift+z", "alt+Z":
+		m.openWrapLimitInput()
+		return nil
+	case "alt+i":
+		m.toggleWhitespace()
+		return nil
+	case "alt+t":
+		m.cycleEditorIndent()
+		return nil
+	case "alt+shift+s":
+		if cnt := m.Editor.Code.SortLines(false); cnt > 0 {
+			m.updateEditorDirty()
+			m.refreshEditorSymbols()
+			m.setStatus(fmt.Sprintf("%d ligne(s) triée(s)", cnt), false)
+		}
+		return nil
+	case "alt+u":
+		if cnt := m.Editor.Code.SortLines(true); cnt > 0 {
+			m.updateEditorDirty()
+			m.refreshEditorSymbols()
+			m.setStatus(fmt.Sprintf("%d ligne(s) triée(s) et dédoublonnée(s)", cnt), false)
+		}
+		return nil
+	case "ctrl+t":
+		m.newEditorTab()
+		return nil
+	case "ctrl+w":
+		m.closeEditorTab(m.Editor.ActiveTab)
+		return nil
+	case "ctrl+tab", "alt+right", "alt+pgdn":
+		if len(m.Editor.Tabs) > 1 {
+			m.switchEditorTab((m.Editor.ActiveTab + 1) % len(m.Editor.Tabs))
+		}
+		return nil
+	case "ctrl+shift+tab", "alt+left", "alt+pgup":
+		if len(m.Editor.Tabs) > 1 {
+			m.switchEditorTab((m.Editor.ActiveTab - 1 + len(m.Editor.Tabs)) % len(m.Editor.Tabs))
 		}
 		return nil
 	case "ctrl+shift+l", "ctrl+L", "f2":
@@ -2207,9 +2611,11 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case "ctrl+b":
+		m.autoSaveEditorIfNeeded()
 		m.toggleEditorExplorer()
 		return nil
 	case "alt+e":
+		m.autoSaveEditorIfNeeded()
 		if !m.Editor.ExplorerOpen {
 			m.toggleEditorExplorer()
 		} else {
@@ -2217,9 +2623,11 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case "ctrl+o":
+		m.autoSaveEditorIfNeeded()
 		m.toggleEditorOutline()
 		return nil
 	case "alt+o":
+		m.autoSaveEditorIfNeeded()
 		if !m.Editor.OutlineOpen {
 			m.toggleEditorOutline()
 		}
@@ -2313,6 +2721,7 @@ func (m *Model) handleEditorModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.Editor.Code.ClearMultiOccurrences()
 			return nil
 		}
+		m.autoSaveEditorIfNeeded()
 		if m.Editor.Dirty {
 			m.Editor.ConfirmClose = true
 			return nil
@@ -2960,6 +3369,18 @@ func (m *Model) handlePasteMsg(msg tea.PasteMsg) tea.Cmd {
 		}
 		if m.Editor.ExplorerOpen && m.Editor.ExplorerInputMode != "" {
 			m.Editor.ExplorerInput = insertAtCursor(m.Editor.ExplorerInput, &m.Editor.ExplorerInputCursor, single)
+			return nil
+		}
+		if m.Editor.WrapLimitOpen {
+			for _, r := range single {
+				if r >= '0' && r <= '9' {
+					m.Editor.WrapLimitInput += string(r)
+				}
+			}
+			return nil
+		}
+		if m.Editor.SaveAsOpen {
+			m.Editor.SaveAsInput += single
 			return nil
 		}
 		if m.Editor.GoToLineOpen {

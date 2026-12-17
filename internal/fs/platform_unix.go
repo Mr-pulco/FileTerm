@@ -71,3 +71,8 @@ func HasZoneIdentifier(string) bool {
 func UnblockZoneIdentifier(string) error {
 	return nil
 }
+
+// GetForegroundWindowHandle is Windows-only; returns 0 on Unix.
+func GetForegroundWindowHandle() uintptr {
+	return 0
+}

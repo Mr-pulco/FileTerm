@@ -71,6 +71,9 @@ type Model struct {
 	HelpScroll       int
 	UndoStack        []UndoEntry
 	TextSelectMode   bool
+	AutoSaveOnFocus  bool
+	TerminalHWND     uintptr
+	FocusPollActive  bool
 	Palette          PaletteState
 	Term             TermDrawerState
 	GitUI            GitUIState
@@ -152,6 +155,7 @@ func NewModel(startDir string) *Model {
 			m.Split = sess.Split
 			m.ShowSidebar = sess.ShowSidebar
 			m.ShowPreview = sess.ShowPreview
+			m.AutoSaveOnFocus = sess.AutoSaveOnFocus
 			if sess.SidebarWidth >= 14 && sess.SidebarWidth <= 45 {
 				m.SidebarWidth = sess.SidebarWidth
 			}
@@ -1319,7 +1323,11 @@ func (m *Model) rebuildLayout() {
 		by := (m.Height - bh) / 2
 		innerW := bw - 6
 		ix := bx + 3
-		areaH := bh - 7
+		tabH := 0
+		if len(m.Editor.Tabs) > 0 {
+			tabH = 2
+		}
+		areaH := bh - 7 - tabH
 		if areaH < 4 {
 			areaH = 4
 		}
@@ -1330,25 +1338,61 @@ func (m *Model) rebuildLayout() {
 		if expW > 0 {
 			bodyX += expW + 1
 		}
+		bodyY := by + 4 + tabH
 		m.HitTargets = append(m.HitTargets,
+			HitTarget{Rect: Rect{X: ix + innerW - 100, Y: by + 2, W: 6, H: 1}, Kind: "editor_btn", Action: "eol"},
 			HitTarget{Rect: Rect{X: ix + innerW - 92, Y: by + 2, W: 13, H: 1}, Kind: "editor_btn", Action: "encoding"},
 			HitTarget{Rect: Rect{X: ix + innerW - 77, Y: by + 2, W: 15, H: 1}, Kind: "editor_btn", Action: "files"},
 			HitTarget{Rect: Rect{X: ix + innerW - 60, Y: by + 2, W: 10, H: 1}, Kind: "editor_btn", Action: "diff"},
 			HitTarget{Rect: Rect{X: ix + innerW - 48, Y: by + 2, W: 15, H: 1}, Kind: "editor_btn", Action: "outline"},
 			HitTarget{Rect: Rect{X: ix + innerW - 31, Y: by + 2, W: 19, H: 1}, Kind: "editor_btn", Action: "save"},
 			HitTarget{Rect: Rect{X: ix + innerW - 10, Y: by + 2, W: 10, H: 1}, Kind: "editor_btn", Action: "close"},
-			HitTarget{Rect: Rect{X: bodyX, Y: by + 4, W: codeW, H: areaH}, Kind: "editor_body"},
+			HitTarget{Rect: Rect{X: bodyX, Y: bodyY, W: codeW, H: areaH}, Kind: "editor_body"},
 		)
+		if tabH > 0 {
+			tx := ix
+			for i, tab := range m.Editor.Tabs {
+				lbl := " " + tab.FileName
+				if tab.Dirty {
+					lbl += "*"
+				}
+				lbl += " "
+				tw := runeWidth(lbl)
+				if tx+tw+3 > ix+innerW {
+					break
+				}
+				m.HitTargets = append(m.HitTargets,
+					HitTarget{Rect: Rect{X: tx, Y: by + 4, W: tw, H: 1}, Kind: "editor_btn", Action: "tab_select", RowIdx: i},
+					HitTarget{Rect: Rect{X: tx + tw, Y: by + 4, W: 2, H: 1}, Kind: "editor_btn", Action: "tab_close", RowIdx: i},
+				)
+				tx += tw + 3
+			}
+			if tx+3 <= ix+innerW {
+				m.HitTargets = append(m.HitTargets, HitTarget{
+					Rect: Rect{X: tx, Y: by + 4, W: 3, H: 1}, Kind: "editor_btn", Action: "tab_new",
+				})
+			}
+		}
+		if innerW >= 76 && !m.Editor.ConfirmClose && !m.Editor.SearchOpen && !m.Editor.DiffOpen && !m.Editor.GoToLineOpen && !m.Editor.WrapLimitOpen && !m.Editor.SaveAsOpen && !m.Editor.ExplorerFocus {
+			fy := by + bh - 3
+			m.HitTargets = append(m.HitTargets,
+				HitTarget{Rect: Rect{X: ix + innerW - 38, Y: fy, W: 11, H: 1}, Kind: "editor_btn", Action: "autosave"},
+				HitTarget{Rect: Rect{X: ix + innerW - 26, Y: fy, W: 6, H: 1}, Kind: "editor_btn", Action: "wrap"},
+				HitTarget{Rect: Rect{X: ix + innerW - 19, Y: fy, W: 6, H: 1}, Kind: "editor_btn", Action: "wrap_limit"},
+				HitTarget{Rect: Rect{X: ix + innerW - 12, Y: fy, W: 4, H: 1}, Kind: "editor_btn", Action: "whitespace"},
+				HitTarget{Rect: Rect{X: ix + innerW - 7, Y: fy, W: 7, H: 1}, Kind: "editor_btn", Action: "indent"},
+			)
+		}
 		if expW > 0 {
 			m.HitTargets = append(m.HitTargets, HitTarget{
-				Rect: Rect{X: ix, Y: by + 4, W: expW, H: areaH},
+				Rect: Rect{X: ix, Y: bodyY, W: expW, H: areaH},
 				Kind: "editor_explorer_bg",
 			})
 			maxRows := areaH - 2
 			if !m.Editor.ExplorerIsGit && !fs.IsSFTPPath(m.Editor.ExplorerDir) && !fs.IsArchivePath(m.Editor.ExplorerDir) && areaH > 5 {
 				maxRows -= 2
 				m.HitTargets = append(m.HitTargets, HitTarget{
-					Rect:   Rect{X: ix + 1, Y: by + 4 + areaH - 2, W: expW - 2, H: 1},
+					Rect:   Rect{X: ix + 1, Y: bodyY + areaH - 2, W: expW - 2, H: 1},
 					Kind:   "editor_btn",
 					Action: "exp_git_init",
 				})
@@ -1358,7 +1402,7 @@ func (m *Model) rebuildLayout() {
 			}
 			for i := 0; i < maxRows && m.Editor.ExplorerScroll+i < len(m.Editor.ExplorerEntries); i++ {
 				m.HitTargets = append(m.HitTargets, HitTarget{
-					Rect:   Rect{X: ix, Y: by + 6 + i, W: expW, H: 1},
+					Rect:   Rect{X: ix, Y: bodyY + 2 + i, W: expW, H: 1},
 					Kind:   "editor_explorer_row",
 					RowIdx: m.Editor.ExplorerScroll + i,
 				})
@@ -1381,7 +1425,7 @@ func (m *Model) rebuildLayout() {
 			}
 			for i := 0; i < maxRows && m.Editor.OutlineScroll+i < len(m.Editor.Symbols); i++ {
 				m.HitTargets = append(m.HitTargets, HitTarget{
-					Rect:   Rect{X: outX, Y: by + 6 + i, W: outW, H: 1},
+					Rect:   Rect{X: outX, Y: bodyY + 2 + i, W: outW, H: 1},
 					Kind:   "editor_outline_row",
 					RowIdx: m.Editor.OutlineScroll + i,
 				})

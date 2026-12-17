@@ -12,6 +12,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+type focusCheckTickMsg struct{}
+
+func autoSaveFocusPollCmd() tea.Cmd {
+	return tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg {
+		return focusCheckTickMsg{}
+	})
+}
+
 func (m *Model) finishInteraction(wasOverlay bool, cmd tea.Cmd) tea.Cmd {
 	pcmd := m.updatePreview()
 	var scmd tea.Cmd
@@ -23,8 +31,13 @@ func (m *Model) finishInteraction(wasOverlay bool, cmd tea.Cmd) tea.Cmd {
 		m.Preview.SixelSeq++
 		scmd = tea.ClearScreen
 	}
+	var fcmd tea.Cmd
+	if m.AutoSaveOnFocus && m.Modal == ModalEditor && m.Editor.Dirty && m.Editor.Path != "" && m.TerminalHWND != 0 && !m.FocusPollActive {
+		m.FocusPollActive = true
+		fcmd = autoSaveFocusPollCmd()
+	}
 	m.rebuildLayout()
-	return tea.Batch(cmd, pcmd, scmd)
+	return tea.Batch(cmd, pcmd, scmd, fcmd)
 }
 
 // Update implements tea.Model.
@@ -40,7 +53,28 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuildLayout()
 		return m, nil
 
+	case tea.BlurMsg:
+		m.autoSaveEditorIfNeeded()
+		return m, nil
+
+	case focusCheckTickMsg:
+		m.FocusPollActive = false
+		if m.AutoSaveOnFocus && m.Modal == ModalEditor && m.Editor.Dirty && m.Editor.Path != "" && m.TerminalHWND != 0 {
+			cur := fs.GetForegroundWindowHandle()
+			if cur != 0 && cur != m.TerminalHWND {
+				m.autoSaveEditorIfNeeded()
+				m.rebuildLayout()
+				return m, nil
+			}
+			m.FocusPollActive = true
+			return m, autoSaveFocusPollCmd()
+		}
+		return m, nil
+
 	case tea.KeyPressMsg:
+		if hwnd := fs.GetForegroundWindowHandle(); hwnd != 0 {
+			m.TerminalHWND = hwnd
+		}
 		wasOverlay := m.Modal != ModalNone || m.CtxMenu.Open
 		cmd := m.handleKey(msg)
 		return m, m.finishInteraction(wasOverlay, cmd)
@@ -49,6 +83,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handlePasteMsg(msg)
 
 	case tea.MouseMsg:
+		if hwnd := fs.GetForegroundWindowHandle(); hwnd != 0 {
+			m.TerminalHWND = hwnd
+		}
 		wasOverlay := m.Modal != ModalNone || m.CtxMenu.Open
 		cmd := m.handleMouse(msg)
 		return m, m.finishInteraction(wasOverlay, cmd)
@@ -915,6 +952,7 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 					case "editor_explorer_row":
 						m.openExplorerContextMenu(mx, my, t.RowIdx)
 					case "editor_explorer_bg":
+						m.autoSaveEditorIfNeeded()
 						m.openExplorerContextMenu(mx, my, -1)
 					}
 				}
@@ -930,17 +968,37 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 					switch t.Kind {
 					case "editor_btn":
 						switch t.Action {
+						case "eol":
+							m.toggleEditorEOL()
 						case "encoding":
 							m.toggleEditorEncodingMenu()
 						case "encoding_item":
 							if t.RowIdx >= 0 && t.RowIdx < len(fs.AllTextEncodings) {
 								m.applyEditorEncoding(fs.AllTextEncodings[t.RowIdx])
 							}
+						case "tab_select":
+							m.switchEditorTab(t.RowIdx)
+						case "tab_close":
+							m.closeEditorTab(t.RowIdx)
+						case "tab_new":
+							m.newEditorTab()
+						case "autosave":
+							m.toggleEditorAutoSave()
+						case "wrap":
+							m.toggleWordWrap()
+						case "wrap_limit":
+							m.openWrapLimitInput()
+						case "whitespace":
+							m.toggleWhitespace()
+						case "indent":
+							m.cycleEditorIndent()
 						case "files":
+							m.autoSaveEditorIfNeeded()
 							m.toggleEditorExplorer()
 						case "exp_git_init":
 							return m.initGitFromExplorer()
 						case "diff":
+							m.autoSaveEditorIfNeeded()
 							m.Editor.CompOpen = false
 							m.Editor.DiffOpen = !m.Editor.DiffOpen
 							if m.Editor.DiffOpen {
@@ -948,10 +1006,12 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 								m.Editor.DiffScroll = 0
 							}
 						case "outline":
+							m.autoSaveEditorIfNeeded()
 							m.toggleEditorOutline()
 						case "save":
 							m.saveEditor()
 						case "close":
+							m.autoSaveEditorIfNeeded()
 							if m.Editor.Dirty {
 								m.Editor.ConfirmClose = true
 							} else {
@@ -959,8 +1019,10 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 							}
 						}
 					case "editor_explorer_row":
+						m.autoSaveEditorIfNeeded()
 						m.openExplorerEntry(t.RowIdx)
 					case "editor_outline_row":
+						m.autoSaveEditorIfNeeded()
 						m.jumpToOutlineSymbol(t.RowIdx)
 					case "editor_body":
 						m.Editor.ExplorerFocus = false

@@ -130,6 +130,23 @@ type QueuedTransfer struct {
 	ClearClip bool
 }
 
+// EditorTab stores per-file state for an open tab in ModalEditor.
+type EditorTab struct {
+	Path                 string
+	FileName             string
+	Original             string
+	Dirty                bool
+	UseCRLF              bool
+	OriginalCRLF         bool
+	Encoding             fs.TextEncoding
+	OriginalEncoding     fs.TextEncoding
+	RemoteSize           int64
+	RemoteModTime        time.Time
+	ForceRemoteOverwrite bool
+	Code                 CodeEditor
+	Symbols              []EditorSymbol
+}
+
 // EditorState tracks the integrated text editor modal.
 type EditorState struct {
 	Path                 string
@@ -137,6 +154,7 @@ type EditorState struct {
 	Original             string
 	Dirty                bool
 	UseCRLF              bool
+	OriginalCRLF         bool
 	Encoding             fs.TextEncoding
 	OriginalEncoding     fs.TextEncoding
 	EncodingMenuOpen     bool
@@ -146,6 +164,12 @@ type EditorState struct {
 	RemoteModTime        time.Time
 	ForceRemoteOverwrite bool
 	Code                 CodeEditor
+	Tabs                 []EditorTab
+	ActiveTab            int
+	WrapLimitOpen        bool
+	WrapLimitInput       string
+	SaveAsOpen           bool
+	SaveAsInput          string
 
 	SearchOpen    bool
 	ReplaceMode   bool

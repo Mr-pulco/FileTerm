@@ -9,16 +9,17 @@ import (
 
 // SessionState stores persistent workspace layout and open tabs.
 type SessionState struct {
-	TabPaths     [2][]string `json:"tab_paths"`
-	ActiveTabs   [2]int      `json:"active_tabs"`
-	ActivePane   int         `json:"active_pane"`
-	Split        bool        `json:"split"`
-	ShowSidebar  bool        `json:"show_sidebar"`
-	ShowPreview  bool        `json:"show_preview"`
-	SidebarWidth int         `json:"sidebar_width"`
-	SplitRatio   float64     `json:"split_ratio"`
-	PreviewWidth int         `json:"preview_width"`
-	TermHistory  []string    `json:"term_history,omitempty"`
+	TabPaths        [2][]string `json:"tab_paths"`
+	ActiveTabs      [2]int      `json:"active_tabs"`
+	ActivePane      int         `json:"active_pane"`
+	Split           bool        `json:"split"`
+	ShowSidebar     bool        `json:"show_sidebar"`
+	ShowPreview     bool        `json:"show_preview"`
+	SidebarWidth    int         `json:"sidebar_width"`
+	SplitRatio      float64     `json:"split_ratio"`
+	PreviewWidth    int         `json:"preview_width"`
+	TermHistory     []string    `json:"term_history,omitempty"`
+	AutoSaveOnFocus bool        `json:"editor_auto_save_on_focus,omitempty"`
 }
 
 func sessionFilePath() (string, error) {
@@ -51,14 +52,15 @@ func (m *Model) saveSession() {
 		return
 	}
 	st := SessionState{
-		ActiveTabs:   m.ActiveTabs,
-		ActivePane:   m.ActivePane,
-		Split:        m.Split,
-		ShowSidebar:  m.ShowSidebar,
-		ShowPreview:  m.ShowPreview,
-		SidebarWidth: m.SidebarWidth,
-		SplitRatio:   m.SplitRatio,
-		PreviewWidth: m.PreviewWidth,
+		ActiveTabs:      m.ActiveTabs,
+		ActivePane:      m.ActivePane,
+		Split:           m.Split,
+		ShowSidebar:     m.ShowSidebar,
+		ShowPreview:     m.ShowPreview,
+		SidebarWidth:    m.SidebarWidth,
+		SplitRatio:      m.SplitRatio,
+		PreviewWidth:    m.PreviewWidth,
+		AutoSaveOnFocus: m.AutoSaveOnFocus,
 	}
 	for g := 0; g < 2; g++ {
 		for _, pane := range m.TabGroups[g] {

@@ -32,8 +32,15 @@ func isHiddenFile(name, fullPath string) bool {
 }
 
 var (
-	procGetLogicalDrives = syscall.NewLazyDLL("kernel32.dll").NewProc("GetLogicalDrives")
+	procGetLogicalDrives    = syscall.NewLazyDLL("kernel32.dll").NewProc("GetLogicalDrives")
+	procGetForegroundWindow = syscall.NewLazyDLL("user32.dll").NewProc("GetForegroundWindow")
 )
+
+// GetForegroundWindowHandle returns the HWND of the currently focused OS window.
+func GetForegroundWindowHandle() uintptr {
+	hwnd, _, _ := procGetForegroundWindow.Call()
+	return hwnd
+}
 
 // GetDrives returns available logical drives on Windows (e.g. "C:\") via GetLogicalDrives.
 func GetDrives() []string {

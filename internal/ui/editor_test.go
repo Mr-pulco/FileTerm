@@ -450,10 +450,14 @@ func TestEditorExplorerCreateDirFileAndContextMenu(t *testing.T) {
 		t.Fatalf("expected newdir folder created, err=%v", err)
 	}
 
-	// Create a file via 'n'
+	// Create a file via 'n', verify Backspace works in ExplorerInputMode
 	m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-	for _, r := range "created.txt" {
+	for _, r := range "created.txtx" {
 		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if m.Editor.ExplorerInput != "created.txt" {
+		t.Fatalf("expected Backspace in ExplorerInputMode to yield 'created.txt', got %q", m.Editor.ExplorerInput)
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if _, err := os.Stat(filepath.Join(tmp, "created.txt")); err != nil {
@@ -564,5 +568,133 @@ func TestEditorEncodingMenuAndSave(t *testing.T) {
 	raw, _ := os.ReadFile(f)
 	if string(raw) != "hi" {
 		t.Fatalf("expected BOM stripped on save, got %x", raw)
+	}
+}
+
+func TestEditorTabsAndEOL(t *testing.T) {
+	tmp := t.TempDir()
+	f1 := filepath.Join(tmp, "a.txt")
+	f2 := filepath.Join(tmp, "b.txt")
+	_ = os.WriteFile(f1, []byte("one\ntwo"), 0o644)
+	_ = os.WriteFile(f2, []byte("three\nfour"), 0o644)
+
+	m := NewModel(tmp)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.openEditor(f1)
+	m.openEditor(f2)
+	if len(m.Editor.Tabs) != 2 || m.Editor.ActiveTab != 1 || m.Editor.FileName != "b.txt" {
+		t.Fatalf("expected 2 tabs with b.txt active, got len=%d active=%d name=%q", len(m.Editor.Tabs), m.Editor.ActiveTab, m.Editor.FileName)
+	}
+
+	// Switch to tab 0, toggle CRLF with Alt+L, save
+	m.switchEditorTab(0)
+	if m.Editor.FileName != "a.txt" {
+		t.Fatalf("expected a.txt active, got %q", m.Editor.FileName)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModAlt})
+	if !m.Editor.UseCRLF || !m.Editor.Dirty {
+		t.Fatalf("expected UseCRLF=true and Dirty=true")
+	}
+	if !m.saveEditor() {
+		t.Fatalf("saveEditor failed")
+	}
+	raw, _ := os.ReadFile(f1)
+	if string(raw) != "one\r\ntwo" {
+		t.Fatalf("expected CRLF saved, got %q", string(raw))
+	}
+
+	// Close tab 0 -> b.txt remains open
+	m.Update(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
+	if len(m.Editor.Tabs) != 1 || m.Editor.FileName != "b.txt" || m.Modal != ModalEditor {
+		t.Fatalf("expected 1 tab b.txt open, got len=%d name=%q modal=%v", len(m.Editor.Tabs), m.Editor.FileName, m.Modal)
+	}
+
+	// Max 7 tabs limit
+	for i := 0; i < 10; i++ {
+		m.newEditorTab()
+	}
+	if len(m.Editor.Tabs) != maxEditorTabs {
+		t.Fatalf("expected max %d tabs, got %d", maxEditorTabs, len(m.Editor.Tabs))
+	}
+
+	// AutoSaveOnFocus saves dirty file on BlurMsg and tab switch
+	m.switchEditorTab(0)
+	m.AutoSaveOnFocus = false
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModAlt})
+	if !m.AutoSaveOnFocus {
+		t.Fatalf("expected Alt+A to enable AutoSaveOnFocus")
+	}
+	m.Editor.Code.SetValue("autosaved!")
+	m.updateEditorDirty()
+	m.Update(tea.BlurMsg{})
+	if m.Editor.Dirty {
+		t.Fatalf("expected BlurMsg to auto-save and clear Dirty")
+	}
+	savedBytes, _ := os.ReadFile(f2)
+	if string(savedBytes) != "autosaved!" {
+		t.Fatalf("expected f2 saved on blur, got %q", string(savedBytes))
+	}
+}
+
+func TestEditorWrapWhitespaceIndentBracketSortLint(t *testing.T) {
+	tmp := t.TempDir()
+	f := filepath.Join(tmp, "test.json")
+	_ = os.WriteFile(f, []byte("{\"a\": [1, 2]}\n"), 0o644)
+
+	m := NewModel(tmp)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.openEditor(f)
+
+	// WordWrap, Whitespace, Indent toggles
+	m.Update(tea.KeyPressMsg{Code: 'z', Mod: tea.ModAlt})
+	m.Update(tea.KeyPressMsg{Code: 'i', Mod: tea.ModAlt})
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModAlt})
+	if !m.Editor.Code.WordWrap || !m.Editor.Code.ShowWhitespace || m.Editor.Code.IndentSize != 4 {
+		t.Fatalf("expected wrap/ws/indent=4, got wrap=%v ws=%v ind=%d", m.Editor.Code.WordWrap, m.Editor.Code.ShowWhitespace, m.Editor.Code.IndentSize)
+	}
+
+	// Matching bracket jump: '{' at (0,0) -> '}' at (0,12)
+	m.Editor.Code.Row, m.Editor.Code.Col = 0, 0
+	if !m.Editor.Code.JumpToMatchingBracket() || m.Editor.Code.Col != 12 {
+		t.Fatalf("expected JumpToMatchingBracket col=12, got col=%d", m.Editor.Code.Col)
+	}
+
+	// SortLines + dedup
+	m.Editor.Code.SetValue("b\na\nb\n")
+	m.Editor.Code.SortLines(true)
+	if m.Editor.Code.Value() != "\na\nb" {
+		t.Fatalf("expected sorted dedup lines, got %q", m.Editor.Code.Value())
+	}
+
+	// AddNextOccurrence + CountMatches
+	m.Editor.Code.SetValue("foo bar foo\nfoo")
+	m.Editor.Code.Row, m.Editor.Code.Col = 0, 1
+	if cnt := m.Editor.Code.AddNextOccurrence(); cnt != 1 {
+		t.Fatalf("expected 1 spot on first AddNextOccurrence, got %d", cnt)
+	}
+	if cnt := m.Editor.Code.AddNextOccurrence(); cnt != 2 {
+		t.Fatalf("expected 2 spots on second AddNextOccurrence, got %d", cnt)
+	}
+	cur, tot := m.Editor.Code.CountMatches("foo", true, false)
+	if tot != 3 || cur < 1 {
+		t.Fatalf("expected CountMatches (cur>=1, tot=3), got cur=%d tot=%d", cur, tot)
+	}
+
+	// WrapCol limit wraps line into multiple visual lines
+	m.Editor.Code.SetValue("1234567890123456789012345")
+	m.Editor.Code.WordWrap = true
+	m.Editor.Code.WrapCol = 10
+	if vls := m.Editor.Code.visualLines(m.Editor.Code.effectiveWrapWidth()); len(vls) != 3 {
+		t.Fatalf("expected 3 wrapped visual lines at WrapCol=10, got %d", len(vls))
+	}
+
+	// Ctrl+T creates a new tab and Alt+Left switches back
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	if len(m.Editor.Tabs) != 2 || m.Editor.FileName != "Sans titre" {
+		t.Fatalf("expected Ctrl+T to create 'Sans titre' tab, got len=%d name=%q", len(m.Editor.Tabs), m.Editor.FileName)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt})
+	if m.Editor.ActiveTab != 0 {
+		t.Fatalf("expected Alt+Left to switch back to tab 0, got %d", m.Editor.ActiveTab)
 	}
 }

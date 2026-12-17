@@ -38,9 +38,13 @@ Explorateur de fichiers TUI en Go ([Bubble Tea v2](https://charm.land/bubbletea/
 |---|---|
 | `Ctrl+B` / `Alt+E` | Afficher / Focus explorateur IDE (`n`, `F7`, `F2`, `Suppr`, `g`:Git Init) |
 | `Ctrl+O` / `Alt+O` / `Ctrl+Space` | Panneau Symboles / Autocomplétion |
-| `Ctrl+S` / `F8` | Sauvegarder / Choisir l'encodage (`UTF-8`, `BOM`, `UTF-16`, `CP1252`) |
+| `Ctrl+S` / `Alt+A` / `F8` / `Alt+L` | Sauvegarder / Mode ^S↔Focus / Encodage / `LF`↔`CRLF` |
+| `Ctrl+T` / `Ctrl+W` / `Alt+←/→` | Nouvel onglet (max 7) / Fermer / Changer d'onglet |
+| `Alt+Z` / `Alt+Shift+Z` / `Alt+I` | Word Wrap / Limite wrap / Caractères invisibles |
+| `Alt+T` / `Ctrl+]` (`Alt+M`) | Indentation (`2`/`4`/`Tab`) / Saut à la paire `()[]{}` |
 | `Ctrl+D` / `Alt+K` / `Ctrl+K` | Dupliquer / Supprimer / Commenter la ligne |
-| `Ctrl+F` / `Ctrl+H` / `F2` | Rechercher / Remplacer / Multi-curseur occurrences |
+| `Ctrl+F` / `Ctrl+H` / `F2` / `Alt+J` | Rechercher / Remplacer / Toutes occurrences / Occurrence suivante |
+| `Alt+Shift+S` / `Alt+U` | Trier les lignes / Trier et dédoublonner |
 | `Ctrl+G` / `Alt+D` / `Alt+Shift+F` | Aller à `ligne[:col]` / Diff / Formater |
 | `Alt+↑/↓` / `Tab` / `Shift+Tab` | Déplacer ligne ou bloc / Indenter ou désindenter |
 | `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir |

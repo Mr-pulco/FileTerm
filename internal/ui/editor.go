@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/format"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -47,6 +48,50 @@ type CodeEditor struct {
 	SelAnchorRow int
 	SelAnchorCol int
 	PassiveQuery string
+
+	WordWrap       bool
+	WrapCol        int
+	ShowWhitespace bool
+	IndentSize     int
+	IndentTabs     bool
+}
+
+func (e CodeEditor) effectiveWrapWidth() int {
+	tw := e.textWidth()
+	if e.WrapCol > 0 && e.WrapCol < tw {
+		return e.WrapCol
+	}
+	return tw
+}
+
+type visLine struct {
+	row      int
+	startCol int
+	endCol   int
+	isFirst  bool
+}
+
+// IndentUnit returns the configured indentation string ("  ", "    ", or "\t").
+func (e *CodeEditor) IndentUnit() string {
+	if e.IndentTabs {
+		return "\t"
+	}
+	n := e.IndentSize
+	if n != 4 {
+		n = 2
+	}
+	return strings.Repeat(" ", n)
+}
+
+// IndentLabel returns a compact label for the current indentation mode.
+func (e *CodeEditor) IndentLabel() string {
+	if e.IndentTabs {
+		return "Tab"
+	}
+	if e.IndentSize == 4 {
+		return "4 esp"
+	}
+	return "2 esp"
 }
 
 // NewCodeEditor initializes a CodeEditor with text content and file extension.
@@ -62,10 +107,11 @@ func NewCodeEditor(content, ext string, width, height int) CodeEditor {
 		lines = [][]rune{{}}
 	}
 	return CodeEditor{
-		Lines:  lines,
-		Ext:    strings.ToLower(ext),
-		Width:  width,
-		Height: height,
+		Lines:      lines,
+		Ext:        strings.ToLower(ext),
+		Width:      width,
+		Height:     height,
+		IndentSize: 2,
 	}
 }
 
@@ -411,6 +457,22 @@ func (e *CodeEditor) ensureVisible() {
 		e.Col = len(e.Lines[e.Row])
 	}
 
+	tw := e.textWidth()
+	if e.WordWrap {
+		e.ScrollX = 0
+		visIdx := e.visualRowOf(e.Row, e.Col, e.effectiveWrapWidth())
+		if visIdx < e.ScrollY {
+			e.ScrollY = visIdx
+		}
+		if visIdx >= e.ScrollY+e.Height {
+			e.ScrollY = visIdx - e.Height + 1
+		}
+		if e.ScrollY < 0 {
+			e.ScrollY = 0
+		}
+		return
+	}
+
 	if e.Row < e.ScrollY {
 		e.ScrollY = e.Row
 	}
@@ -421,7 +483,6 @@ func (e *CodeEditor) ensureVisible() {
 		e.ScrollY = 0
 	}
 
-	tw := e.textWidth()
 	if e.Col < e.ScrollX {
 		e.ScrollX = e.Col
 	}
@@ -988,6 +1049,8 @@ func (e *CodeEditor) IndentLines(dedent bool) {
 		r2--
 	}
 	e.pushUndo()
+	indUnit := []rune(e.IndentUnit())
+	step := len(indUnit)
 	for r := r1; r <= r2; r++ {
 		line := e.Lines[r]
 		if dedent {
@@ -995,7 +1058,11 @@ func (e *CodeEditor) IndentLines(dedent bool) {
 			if len(line) > 0 && line[0] == '\t' {
 				cut = 1
 			} else {
-				for cut < 2 && cut < len(line) && line[cut] == ' ' {
+				maxCut := e.IndentSize
+				if maxCut != 4 {
+					maxCut = 2
+				}
+				for cut < maxCut && cut < len(line) && line[cut] == ' ' {
 					cut++
 				}
 			}
@@ -1015,19 +1082,99 @@ func (e *CodeEditor) IndentLines(dedent bool) {
 				}
 			}
 		} else {
-			e.Lines[r] = append([]rune{' ', ' '}, line...)
+			newLine := make([]rune, 0, step+len(line))
+			newLine = append(newLine, indUnit...)
+			newLine = append(newLine, line...)
+			e.Lines[r] = newLine
 			if r == e.Row {
-				e.Col += 2
+				e.Col += step
 			}
 			if e.SelActive && r == e.SelAnchorRow {
-				e.SelAnchorCol += 2
+				e.SelAnchorCol += step
 			}
 		}
 	}
 	e.ensureVisible()
 }
 
+func (e CodeEditor) visualLines(tw int) []visLine {
+	if tw < 1 {
+		tw = 1
+	}
+	out := make([]visLine, 0, len(e.Lines))
+	for r, line := range e.Lines {
+		if len(line) == 0 {
+			out = append(out, visLine{row: r, startCol: 0, endCol: 0, isFirst: true})
+			continue
+		}
+		for s := 0; s < len(line); s += tw {
+			end := s + tw
+			if end > len(line) {
+				end = len(line)
+			}
+			out = append(out, visLine{row: r, startCol: s, endCol: end, isFirst: s == 0})
+		}
+	}
+	return out
+}
+
+func (e CodeEditor) visualRowOf(row, col, tw int) int {
+	if tw < 1 {
+		tw = 1
+	}
+	vis := 0
+	for r := 0; r < row && r < len(e.Lines); r++ {
+		n := len(e.Lines[r])
+		if n == 0 {
+			vis++
+		} else {
+			vis += (n + tw - 1) / tw
+		}
+	}
+	if row >= 0 && row < len(e.Lines) && col > 0 {
+		n := len(e.Lines[row])
+		if col > n {
+			col = n
+		}
+		chunk := col / tw
+		maxChunks := 0
+		if n > 0 {
+			maxChunks = (n - 1) / tw
+		}
+		if chunk > maxChunks {
+			chunk = maxChunks
+		}
+		vis += chunk
+	}
+	return vis
+}
+
 func (e *CodeEditor) positionAt(relX, relY int) {
+	if e.WordWrap {
+		vlines := e.visualLines(e.effectiveWrapWidth())
+		if len(vlines) == 0 {
+			return
+		}
+		idx := e.ScrollY + relY
+		if idx < 0 {
+			idx = 0
+		}
+		if idx >= len(vlines) {
+			idx = len(vlines) - 1
+		}
+		vl := vlines[idx]
+		e.Row = vl.row
+		col := vl.startCol + (relX - e.gutterWidth())
+		if col < vl.startCol {
+			col = vl.startCol
+		}
+		if col > vl.endCol {
+			col = vl.endCol
+		}
+		e.Col = col
+		e.ensureVisible()
+		return
+	}
 	targetRow := e.ScrollY + relY
 	if targetRow < 0 {
 		targetRow = 0
@@ -1647,4 +1794,277 @@ func (e *CodeEditor) FormatBuffer() (string, error) {
 	e.Col = curCol
 	e.ensureVisible()
 	return label, nil
+}
+
+// FindMatchingBracket returns the cursor bracket and its matching partner, if any.
+func (e CodeEditor) FindMatchingBracket() (r1, c1, r2, c2 int, ok bool) {
+	if e.Row < 0 || e.Row >= len(e.Lines) {
+		return 0, 0, 0, 0, false
+	}
+	line := e.Lines[e.Row]
+	c1 = -1
+	for _, cand := range []int{e.Col, e.Col - 1} {
+		if cand >= 0 && cand < len(line) {
+			switch line[cand] {
+			case '(', ')', '[', ']', '{', '}':
+				c1 = cand
+			}
+			if c1 != -1 {
+				break
+			}
+		}
+	}
+	if c1 == -1 {
+		return 0, 0, 0, 0, false
+	}
+	openCh := line[c1]
+	var targetCh rune
+	forward := true
+	switch openCh {
+	case '(':
+		targetCh = ')'
+	case '[':
+		targetCh = ']'
+	case '{':
+		targetCh = '}'
+	case ')':
+		targetCh = '('
+		forward = false
+	case ']':
+		targetCh = '['
+		forward = false
+	case '}':
+		targetCh = '{'
+		forward = false
+	}
+	depth := 1
+	if forward {
+		limit := e.Row + 5000
+		if limit > len(e.Lines) {
+			limit = len(e.Lines)
+		}
+		for r := e.Row; r < limit; r++ {
+			startC := 0
+			if r == e.Row {
+				startC = c1 + 1
+			}
+			for c := startC; c < len(e.Lines[r]); c++ {
+				ch := e.Lines[r][c]
+				if ch == openCh {
+					depth++
+				} else if ch == targetCh {
+					depth--
+					if depth == 0 {
+						return e.Row, c1, r, c, true
+					}
+				}
+			}
+		}
+	} else {
+		limit := e.Row - 5000
+		if limit < 0 {
+			limit = 0
+		}
+		for r := e.Row; r >= limit; r-- {
+			startC := len(e.Lines[r]) - 1
+			if r == e.Row {
+				startC = c1 - 1
+			}
+			for c := startC; c >= 0; c-- {
+				ch := e.Lines[r][c]
+				if ch == openCh {
+					depth++
+				} else if ch == targetCh {
+					depth--
+					if depth == 0 {
+						return e.Row, c1, r, c, true
+					}
+				}
+			}
+		}
+	}
+	return 0, 0, 0, 0, false
+}
+
+// JumpToMatchingBracket moves the cursor to the matching bracket under the cursor.
+func (e *CodeEditor) JumpToMatchingBracket() bool {
+	_, _, r2, c2, ok := e.FindMatchingBracket()
+	if !ok {
+		return false
+	}
+	e.ClearSelection()
+	e.Row = r2
+	e.Col = c2
+	e.ensureVisible()
+	return true
+}
+
+// AddNextOccurrence adds the next occurrence of the selected text or word under cursor to MultiSpots.
+func (e *CodeEditor) AddNextOccurrence() int {
+	if !e.MultiActive {
+		var query string
+		var startR, startC int
+		if e.HasSelection() {
+			r1, c1, r2, c2, ok := e.SelectionRange()
+			if !ok || r1 != r2 || c2 <= c1 {
+				return 0
+			}
+			query = string(e.Lines[r1][c1:c2])
+			startR, startC = r1, c1
+		} else {
+			w, sc := e.WordAtCursor()
+			if w == "" {
+				return 0
+			}
+			query = w
+			startR, startC = e.Row, sc
+		}
+		e.ClearSelection()
+		e.AllSelected = false
+		e.MultiActive = true
+		e.MultiSelected = true
+		e.MultiQuery = query
+		e.MultiLen = len([]rune(query))
+		e.MultiOffset = e.MultiLen
+		e.MultiSpots = []editorOccur{{Row: startR, Col: startC}}
+		e.MultiPrimary = 0
+		return 1
+	}
+
+	qRunes := []rune(e.MultiQuery)
+	qLen := len(qRunes)
+	if qLen == 0 || len(e.MultiSpots) == 0 {
+		return 0
+	}
+	last := e.MultiSpots[len(e.MultiSpots)-1]
+	hasSpot := func(r, c int) bool {
+		for _, sp := range e.MultiSpots {
+			if sp.Row == r && sp.Col == c {
+				return true
+			}
+		}
+		return false
+	}
+	n := len(e.Lines)
+	for step := 0; step <= n; step++ {
+		r := (last.Row + step) % n
+		startC := 0
+		if step == 0 {
+			startC = last.Col + qLen
+		}
+		line := e.Lines[r]
+		for c := startC; c+qLen <= len(line); c++ {
+			if step == n && c >= last.Col {
+				break
+			}
+			if string(line[c:c+qLen]) == e.MultiQuery && !hasSpot(r, c) {
+				e.MultiSpots = append(e.MultiSpots, editorOccur{Row: r, Col: c})
+				e.MultiPrimary = len(e.MultiSpots) - 1
+				e.Row = r
+				e.Col = c + qLen
+				e.ensureVisible()
+				return len(e.MultiSpots)
+			}
+		}
+	}
+	return len(e.MultiSpots)
+}
+
+// CountMatches returns the 1-based index of the current/next match and total match count.
+func (e CodeEditor) CountMatches(query string, matchCase, useRegex bool) (current, total int) {
+	if query == "" {
+		return 0, 0
+	}
+	var re *regexp.Regexp
+	if useRegex {
+		pat := query
+		if !matchCase {
+			pat = "(?i)" + pat
+		}
+		var err error
+		re, err = regexp.Compile(pat)
+		if err != nil {
+			return 0, 0
+		}
+	}
+	qRunesLen := len([]rune(query))
+	for r, line := range e.Lines {
+		s := string(line)
+		if useRegex {
+			locs := re.FindAllStringIndex(s, -1)
+			for _, loc := range locs {
+				total++
+				runeStart := len([]rune(s[:loc[0]]))
+				if current == 0 && (r > e.Row || (r == e.Row && runeStart >= e.Col)) {
+					current = total
+				}
+			}
+			continue
+		}
+		for i := 0; i+qRunesLen <= len(line); {
+			sub := string(line[i : i+qRunesLen])
+			matched := sub == query
+			if !matchCase {
+				matched = strings.EqualFold(sub, query)
+			}
+			if matched {
+				total++
+				if current == 0 && (r > e.Row || (r == e.Row && i >= e.Col)) {
+					current = total
+				}
+				i += qRunesLen
+			} else {
+				i++
+			}
+		}
+	}
+	if current == 0 && total > 0 {
+		current = 1
+	}
+	return current, total
+}
+
+// SortLines sorts the selected lines (or all lines if no selection), optionally deduplicating.
+func (e *CodeEditor) SortLines(dedup bool) int {
+	r1, _, r2, c2, ok := e.SelectionRange()
+	if !ok {
+		r1, r2 = 0, len(e.Lines)-1
+	} else if c2 == 0 && r2 > r1 {
+		r2--
+	}
+	if r2 <= r1 {
+		return 0
+	}
+	e.pushUndo()
+	e.AllSelected = false
+	e.ClearSelection()
+	block := make([]string, 0, r2-r1+1)
+	for r := r1; r <= r2; r++ {
+		block = append(block, string(e.Lines[r]))
+	}
+	sort.Strings(block)
+	if dedup {
+		uniq := make([]string, 0, len(block))
+		for i, s := range block {
+			if i == 0 || s != block[i-1] {
+				uniq = append(uniq, s)
+			}
+		}
+		block = uniq
+	}
+	newBlock := make([][]rune, len(block))
+	for i, s := range block {
+		newBlock[i] = []rune(s)
+	}
+	newLines := make([][]rune, 0, len(e.Lines)-(r2-r1+1)+len(newBlock))
+	newLines = append(newLines, e.Lines[:r1]...)
+	newLines = append(newLines, newBlock...)
+	newLines = append(newLines, e.Lines[r2+1:]...)
+	e.Lines = newLines
+	e.Row = r1
+	if e.Col > len(e.Lines[e.Row]) {
+		e.Col = len(e.Lines[e.Row])
+	}
+	e.ensureVisible()
+	return len(newBlock)
 }

@@ -104,6 +104,7 @@ func (m Model) View() tea.View {
 		v.MouseMode = tea.MouseModeAllMotion
 	}
 	v.WindowTitle = "FileTerm"
+	v.ReportFocus = true
 	v.KeyboardEnhancements.ReportEventTypes = true
 	return v
 }
@@ -1289,12 +1290,8 @@ func (m Model) overlayEditorModal(base string) string {
 	if m.Editor.Dirty {
 		dirtyMark = " *"
 	}
-	eol := "LF"
-	if m.Editor.UseCRLF {
-		eol = "CRLF"
-	}
-	titleTxt := fmt.Sprintf("✎ ÉDITEUR — %s%s (%s)", m.Editor.FileName, dirtyMark, eol)
-	titleW := innerW - 92
+	titleTxt := fmt.Sprintf("✎ ÉDITEUR — %s%s", m.Editor.FileName, dirtyMark)
+	titleW := innerW - 100
 	if titleW < 10 {
 		titleW = 10
 	}
@@ -1302,6 +1299,11 @@ func (m Model) overlayEditorModal(base string) string {
 	if m.Editor.Dirty {
 		titleStyle = surfBg.Foreground(colYellow).Bold(true)
 	}
+	eolTxt := " [LF] "
+	if m.Editor.UseCRLF {
+		eolTxt = "[CRLF]"
+	}
+	btnEOL := lipgloss.NewStyle().Background(colBorder).Foreground(colText).Bold(true).Render(eolTxt)
 	encLabel := "[" + m.Editor.Encoding.ShortLabel() + "]"
 	encPad := padRight(strings.Repeat(" ", (13-runeWidth(encLabel))/2)+encLabel, 13)
 	encBg := colBorder
@@ -1334,13 +1336,53 @@ func (m Model) overlayEditorModal(base string) string {
 	btnOutline := lipgloss.NewStyle().Background(outBg).Foreground(outFg).Bold(true).Render(" [Symboles ^O] ")
 	btnSave := lipgloss.NewStyle().Background(colGreen).Foreground(colBg).Bold(true).Render(" [Sauvegarder ^S]  ")
 	btnClose := lipgloss.NewStyle().Background(colBorder).Foreground(colRed).Bold(true).Render(" [Fermer] ")
-	headerLine := titleStyle.Render(padRight(titleTxt, titleW)) + btnEnc + gap2 + btnFiles + gap2 + btnDiff + gap2 + btnOutline + gap2 + btnSave + gap2 + btnClose
+	headerLine := titleStyle.Render(padRight(titleTxt, titleW)) + btnEOL + gap2 + btnEnc + gap2 + btnFiles + gap2 + btnDiff + gap2 + btnOutline + gap2 + btnSave + gap2 + btnClose
+	var tabBarLine string
+	if len(m.Editor.Tabs) > 0 {
+		var tb strings.Builder
+		usedT := 0
+		for i, tab := range m.Editor.Tabs {
+			lbl := " " + tab.FileName
+			if tab.Dirty {
+				lbl += "*"
+			}
+			lbl += " "
+			tw := runeWidth(lbl)
+			if usedT+tw+3 > innerW {
+				break
+			}
+			st := lipgloss.NewStyle().Background(colBorder).Foreground(colText)
+			xSt := lipgloss.NewStyle().Background(colBorder).Foreground(colMuted)
+			if i == m.Editor.ActiveTab {
+				st = lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true)
+				xSt = lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true)
+			}
+			tb.WriteString(st.Render(lbl))
+			tb.WriteString(xSt.Render("× "))
+			tb.WriteString(surfBg.Render(" "))
+			usedT += tw + 3
+		}
+		if usedT+3 <= innerW {
+			tb.WriteString(lipgloss.NewStyle().Background(colBorder).Foreground(colGreen).Bold(true).Render(" + "))
+			usedT += 3
+		}
+		if usedT < innerW {
+			tb.WriteString(surfBg.Render(strings.Repeat(" ", innerW-usedT)))
+		}
+		tabBarLine = tb.String()
+	}
 	sep := surfBg.Foreground(colMuted).Render(strings.Repeat("─", innerW))
 
 	var footerLine string
 	if m.Editor.ConfirmClose {
 		footerLine = lipgloss.NewStyle().Background(colRed).Foreground(colBg).Bold(true).
 			Render(padRight("Modifications non enregistrées ! [O] Sauvegarder & Quitter  [N] Ignorer  [Échap] Retour", innerW))
+	} else if m.Editor.WrapLimitOpen {
+		footerLine = lipgloss.NewStyle().Background(colCursorBg).Foreground(colYellow).Bold(true).
+			Render(padRight(" Limite wrap (0 = auto, ex: 80) : "+m.Editor.WrapLimitInput+"▏   [Entrée:Valider  Échap:Annuler]", innerW))
+	} else if m.Editor.SaveAsOpen {
+		footerLine = lipgloss.NewStyle().Background(colCursorBg).Foreground(colGreen).Bold(true).
+			Render(padRight(" Enregistrer sous (nom ou chemin) : "+m.Editor.SaveAsInput+"▏   [Entrée:Valider  Échap:Annuler]", innerW))
 	} else if m.Editor.SearchOpen {
 		fSt := surfBg.Foreground(colText)
 		rSt := surfBg.Foreground(colText)
@@ -1360,14 +1402,25 @@ func (m Model) overlayEditorModal(base string) string {
 		} else {
 			flags += " .* "
 		}
+		curMatch, totMatch := m.Editor.Code.CountMatches(m.Editor.FindQuery, m.Editor.FindMatchCase, m.Editor.FindRegex)
+		matchBadge := ""
+		if m.Editor.FindQuery != "" {
+			if totMatch > 0 {
+				matchBadge = fmt.Sprintf(" %d/%d ", curMatch, totMatch)
+			} else {
+				matchBadge = " 0/0 "
+			}
+		}
 		if m.Editor.ReplaceMode {
 			bar := fSt.Render(" Chercher: "+m.Editor.FindQuery+"▏ ") +
+				surfBg.Foreground(colYellow).Bold(true).Render(matchBadge) +
 				rSt.Render(" Remplacer: "+m.Editor.ReplaceText+"▏ ") +
 				surfBg.Foreground(colActive).Render(" "+flags+" ") +
 				surfBg.Foreground(colMuted).Render("Entrée:Suiv ^R:Remp ^A:Tout Alt+C/R:Opt ^L:Occur Échap:Fermer")
 			footerLine = padRight(bar, innerW)
 		} else {
 			bar := fSt.Render(" Chercher: "+m.Editor.FindQuery+"▏ ") +
+				surfBg.Foreground(colYellow).Bold(true).Render(matchBadge) +
 				surfBg.Foreground(colActive).Render(" "+flags+" ") +
 				surfBg.Foreground(colMuted).Render("Entrée:Suivant Alt+C:Casse Alt+R:Regex ^L:Occur Échap:Fermer")
 			footerLine = padRight(bar, innerW)
@@ -1426,16 +1479,49 @@ func (m Model) overlayEditorModal(base string) string {
 			{"^D", "Dupl"},
 			{"Alt+K", "Suppr"},
 			{"^K", "Comm"},
-			{"^F/^H", "Cherch"},
-			{"F2", "Occur"},
+			{"^F", "Cherch"},
+			{"Alt+J", "+Occur"},
+			{"^]", "Paire"},
 			{"Alt+D", "Diff"},
 		}
+		var rightStr string
+		rightW := 0
+		if innerW >= 76 {
+			rightW = 38
+			asSt := lipgloss.NewStyle().Background(colBorder).Foreground(colMuted)
+			asTxt := " [Sav:^S]  "
+			if m.AutoSaveOnFocus {
+				asSt = lipgloss.NewStyle().Background(colGreen).Foreground(colBg).Bold(true)
+				asTxt = "[Sav:Focus]"
+			}
+			wrapSt := lipgloss.NewStyle().Background(colBorder).Foreground(colMuted)
+			if m.Editor.Code.WordWrap {
+				wrapSt = lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true)
+			}
+			limTxt := "[Auto]"
+			if m.Editor.Code.WrapCol > 0 {
+				limTxt = padRight(fmt.Sprintf("[%dc]", m.Editor.Code.WrapCol), 6)
+			}
+			limSt := lipgloss.NewStyle().Background(colBorder).Foreground(colYellow)
+			wsSt := lipgloss.NewStyle().Background(colBorder).Foreground(colMuted)
+			if m.Editor.Code.ShowWhitespace {
+				wsSt = lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true)
+			}
+			indSt := lipgloss.NewStyle().Background(colBorder).Foreground(colText)
+			indLbl := "[" + m.Editor.Code.IndentLabel() + "]"
+			if len(indLbl) < 7 {
+				indLbl = padRight(" "+indLbl, 7)
+			}
+			sp := barBg.Render(" ")
+			rightStr = asSt.Render(asTxt) + sp + wrapSt.Render("[Wrap]") + sp + limSt.Render(limTxt) + sp + wsSt.Render("[·→]") + sp + indSt.Render(indLbl)
+		}
+		availHints := innerW - rightW
 		var sb strings.Builder
 		sb.WriteString(posBadge)
 		usedW := runeWidth(fmt.Sprintf(" L%d C%d · %d lignes ", m.Editor.Code.Row+1, m.Editor.Code.Col+1, m.Editor.Code.LineCount()))
 		for _, h := range hints {
 			segW := 2 + runeWidth(h.k) + 1 + runeWidth(h.l)
-			if usedW+segW > innerW {
+			if usedW+segW > availHints {
 				break
 			}
 			sb.WriteString(divSt.Render("  "))
@@ -1443,9 +1529,10 @@ func (m Model) overlayEditorModal(base string) string {
 			sb.WriteString(lblSt.Render(" " + h.l))
 			usedW += segW
 		}
-		if usedW < innerW {
-			sb.WriteString(barBg.Render(strings.Repeat(" ", innerW-usedW)))
+		if usedW < availHints {
+			sb.WriteString(barBg.Render(strings.Repeat(" ", availHints-usedW)))
 		}
+		sb.WriteString(rightStr)
 		footerLine = sb.String()
 	}
 
@@ -1534,7 +1621,11 @@ func (m Model) overlayEditorModal(base string) string {
 		}
 	}
 
-	content := headerLine + "\n" + sep + "\n" + bodyView + "\n" + footerLine
+	content := headerLine + "\n"
+	if tabBarLine != "" {
+		content += surfBg.Render(strings.Repeat(" ", innerW)) + "\n" + tabBarLine + "\n"
+	}
+	content += sep + "\n" + bodyView + "\n" + footerLine
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -2514,8 +2605,9 @@ func (m Model) overlayHelpModal(base string) string {
 		"",
 		"Éditeur de code IDE (F4 / e) :",
 		"  Ctrl+B / Alt+E     Afficher / Focus explorateur de fichiers IDE",
-		"    └─ explorateur : Entrée/→:Ouvrir  ←:Parent  n:Fichier  F7:Dossier  F2:Renom  Suppr  Clic droit",
+		"    └─ explorateur : Entrée/→:Ouvrir  ←:Parent  n:Fichier  F7:Dossier  F2:Renom  Suppr  g:Git Init",
 		"  Ctrl+S             Sauvegarder (préserve LF/CRLF, alerte conflit SFTP)",
+		"  Ctrl+C / Ctrl+X    Copier / Couper sélection (ou ligne entière si aucune sélection)",
 		"  Ctrl+A / Shift+Fl. Tout sélectionner / Sélection plage (Double/Triple-clic)",
 		"  Ctrl+←/→ / Ctrl+⌫  Sauter / Supprimer mot par mot (Ctrl+Shift+←/→:Sélect.)",
 		"  Tab / Shift+Tab    Indenter / Désindenter le bloc sélectionné",
@@ -2527,10 +2619,16 @@ func (m Model) overlayHelpModal(base string) string {
 		"  Ctrl+Space         Autocomplétion (Tab/Entrée:Valider, ↑/↓:Choisir)",
 		"  Ctrl+Z / Ctrl+Y    Annuler / Rétablir",
 		"  Ctrl+F / Ctrl+H    Rechercher / Remplacer (Alt+C:Casse, Alt+R:Regex, ^L:Occur)",
-		"  Ctrl+D             Dupliquer la ligne",
-		"  Alt+K              Supprimer la ligne",
+		"  Ctrl+D / Alt+K     Dupliquer la ligne / Supprimer la ligne",
 		"  Ctrl+K / Alt+:     Commenter / Décommenter la ligne",
 		"  F8                 Choisir l'encodage (UTF-8, UTF-8 BOM, UTF-16, CP1252)",
+		"  Alt+L / Alt+A      Fin de ligne LF↔CRLF / Sauvegarde (^S ou Focus)",
+		"  Alt+Z / Alt+Shift+Z Wrap on/off / Limite de caractères (0=auto)",
+		"  Alt+I / Alt+T      Caractères invisibles / Indentation (2/4/Tab)",
+		"  Ctrl+] / Alt+M     Saut à la paire correspondante ()[]{}",
+		"  Alt+J / Alt+Shift+S Occurrence suivante / Trier (Alt+U:Dédoublonner)",
+		"  Ctrl+T / Ctrl+W    Nouvel onglet éditeur (max 7) / Fermer l'onglet",
+		"  Alt+←/→ (Alt+PgUp/Dn) Changer d'onglet éditeur",
 	}
 
 	bw, bh := 106, 36

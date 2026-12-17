@@ -27,6 +27,7 @@ func (e CodeEditor) View() string {
 	tw := e.textWidth()
 	numFmt := fmt.Sprintf("%%%dd ", gw-2)
 	selR1, selC1, selR2, selC2, hasSel := e.SelectionRange()
+	br1, bc1, br2, bc2, hasBracket := e.FindMatchingBracket()
 
 	var passiveRunes []rune
 	passiveWhole := false
@@ -39,38 +40,62 @@ func (e CodeEditor) View() string {
 		}
 	}
 
+	var vlines []visLine
+	if e.WordWrap {
+		vlines = e.visualLines(e.effectiveWrapWidth())
+	}
+
 	outLines := make([]string, 0, e.Height)
 	for r := 0; r < e.Height; r++ {
-		lineIdx := e.ScrollY + r
-		isCurRow := lineIdx == e.Row
+		var lineIdx, startCol, endCol int
+		isFirst := true
+		if e.WordWrap {
+			vi := e.ScrollY + r
+			if vi >= len(vlines) {
+				gutter := lipgloss.NewStyle().Background(colSurface).Foreground(colMuted).
+					Render(padRight("~", gw))
+				blank := lipgloss.NewStyle().Background(colSurface).
+					Render(strings.Repeat(" ", tw))
+				outLines = append(outLines, gutter+blank)
+				continue
+			}
+			vl := vlines[vi]
+			lineIdx, startCol, endCol, isFirst = vl.row, vl.startCol, vl.endCol, vl.isFirst
+		} else {
+			lineIdx = e.ScrollY + r
+			if lineIdx >= len(e.Lines) {
+				gutter := lipgloss.NewStyle().Background(colSurface).Foreground(colMuted).
+					Render(padRight("~", gw))
+				blank := lipgloss.NewStyle().Background(colSurface).
+					Render(strings.Repeat(" ", tw))
+				outLines = append(outLines, gutter+blank)
+				continue
+			}
+			startCol = e.ScrollX
+			endCol = len(e.Lines[lineIdx])
+		}
 
+		isCurRow := lineIdx == e.Row
 		rowBg := colSurface
 		if isCurRow {
 			rowBg = colCursorBg
 		}
 
-		if lineIdx >= len(e.Lines) {
-			gutter := lipgloss.NewStyle().Background(colSurface).Foreground(colMuted).
-				Render(padRight("~", gw))
-			blank := lipgloss.NewStyle().Background(colSurface).
-				Render(strings.Repeat(" ", tw))
-			outLines = append(outLines, gutter+blank)
-			continue
-		}
-
 		// Gutter
-		numStr := fmt.Sprintf(numFmt, lineIdx+1)
 		gStyle := lipgloss.NewStyle().Background(rowBg).Foreground(colMuted)
 		if isCurRow {
 			gStyle = gStyle.Foreground(colActive).Bold(true)
 		}
-		gutter := gStyle.Render(" " + numStr)
+		var gutter string
+		if isFirst {
+			gutter = gStyle.Render(" " + fmt.Sprintf(numFmt, lineIdx+1))
+		} else {
+			gutter = gStyle.Render(strings.Repeat(" ", gw))
+		}
 
-		// Tokenize full line, then slice visible window [ScrollX : ScrollX+tw]
 		line := e.Lines[lineIdx]
 		kinds := tokenizeLine(line, e.Ext)
 
-		// Pre-build styles for this row to avoid per-rune style allocations
 		rowStyles := [7]lipgloss.Style{
 			lipgloss.NewStyle().Background(rowBg).Foreground(colText),
 			lipgloss.NewStyle().Background(rowBg).Foreground(colAccent).Bold(true),
@@ -84,6 +109,8 @@ func (e CodeEditor) View() string {
 		multiSelStyle := lipgloss.NewStyle().Background(colActive).Foreground(colBg).Bold(true)
 		multiEditStyle := lipgloss.NewStyle().Background(colBorder).Foreground(colText).Underline(true)
 		passiveStyle := lipgloss.NewStyle().Background(colSelectBg).Foreground(colText)
+		wsStyle := lipgloss.NewStyle().Background(rowBg).Foreground(colBorder)
+		bracketMatchStyle := lipgloss.NewStyle().Background(colSelectBg).Foreground(colYellow).Bold(true).Underline(true)
 
 		var rowSpots []editorOccur
 		if e.MultiActive {
@@ -149,10 +176,17 @@ func (e CodeEditor) View() string {
 			}
 		}
 
-		for c := e.ScrollX; c < len(line) && visCount < tw; c++ {
-			ch := line[c]
+		for c := startCol; c < endCol && visCount < tw; c++ {
+			origCh := line[c]
+			ch := origCh
 			if ch == '\t' {
-				ch = ' '
+				if e.ShowWhitespace {
+					ch = '→'
+				} else {
+					ch = ' '
+				}
+			} else if ch == ' ' && e.ShowWhitespace {
+				ch = '·'
 			}
 			k := tokNormal
 			if c < len(kinds) {
@@ -184,6 +218,8 @@ func (e CodeEditor) View() string {
 				}
 			}
 
+			isBracketMatch := hasBracket && ((lineIdx == br1 && c == bc1) || (lineIdx == br2 && c == bc2))
+
 			if isMultiCursor || (isCurRow && c == e.Col && (!e.MultiActive || !e.MultiSelected) && !hasSel) {
 				flushSpan()
 				b.WriteString(cursorStyle.Render(string(ch)))
@@ -194,9 +230,15 @@ func (e CodeEditor) View() string {
 				} else {
 					b.WriteString(multiEditStyle.Render(string(ch)))
 				}
+			} else if isBracketMatch {
+				flushSpan()
+				b.WriteString(bracketMatchStyle.Render(string(ch)))
 			} else if passiveMask != nil && passiveMask[c] {
 				flushSpan()
 				b.WriteString(passiveStyle.Render(string(ch)))
+			} else if e.ShowWhitespace && (origCh == ' ' || origCh == '\t') {
+				flushSpan()
+				b.WriteString(wsStyle.Render(string(ch)))
 			} else {
 				if k != spanKind {
 					flushSpan()
@@ -208,8 +250,9 @@ func (e CodeEditor) View() string {
 		}
 		flushSpan()
 
-		// Cursor at end-of-line
-		if ((isCurRow && e.Col == len(line) && !hasSel) || eolMultiCursor) && len(line) >= e.ScrollX && visCount < tw {
+		// Cursor at end-of-line (or on last wrapped segment of line)
+		showEOLCursor := (!e.WordWrap && len(line) >= startCol) || (e.WordWrap && endCol == len(line) && (len(line) == 0 || len(line) > startCol || endCol == startCol))
+		if showEOLCursor && ((isCurRow && e.Col == len(line) && !hasSel) || eolMultiCursor) && visCount < tw {
 			b.WriteString(cursorStyle.Render(" "))
 			visCount++
 		}
